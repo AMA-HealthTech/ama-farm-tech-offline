@@ -269,7 +269,7 @@ p { overflow-wrap: anywhere; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field label, legend { font-weight: 650; font-size: 0.95rem; }
 .req { color: var(--danger); }
-input[type='text'], input[type='search'], input[type='password'], input[type='number'], input[type='date'], input[type='file'], select, textarea {
+input[type='text'], input[type='search'], input[type='password'], input[type='number'], input[type='date'], input[type='time'], input[type='file'], select, textarea {
   width: 100%; max-width: 100%; min-width: 0; font: inherit; font-size: 1rem; color: var(--text);
   background: #fff; border: 2px solid var(--border); border-radius: 12px; padding: 11px 12px; min-height: 48px;
 }
@@ -451,3 +451,29 @@ input:focus, select:focus, textarea:focus { border-color: var(--green-600); outl
   .brand-name { font-size: 0.88rem; }
   .conn { padding: 5px 8px; gap: 5px; }
 }
+
+/* ---------- Phase 3: farm operations ---------- */
+.ts-pending { background: var(--info-bg); color: var(--info); }
+.ts-in_progress { background: #e8f0d8; color: #3d5a12; }
+.ts-completed { background: var(--green-100); color: var(--green-800); }
+.ts-cancelled { background: var(--surface-2); color: var(--muted); }
+.ts-overdue { background: var(--danger-bg); color: var(--danger); }
+.pr-high { background: var(--warn-bg); color: var(--warn); }
+.pr-urgent { background: var(--danger-bg); color: var(--danger); }
+.sv-low { background: var(--green-100); color: var(--green-800); }
+.sv-moderate { background: #fbe6c8; color: #7a4a00; }
+.sv-high { background: var(--warn-bg); color: var(--warn); }
+.sv-critical { background: var(--danger-bg); color: var(--danger); }
+.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.quick-grid .btn { justify-content: flex-start; text-align: left; }
+.row-quick { padding: 0 14px 12px; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.photo-thumb { padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface-2); aspect-ratio: 1; min-height: 44px; cursor: pointer; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-big { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; background: var(--surface-2); }
+.dialog-photo { width: min(92vw, 520px); }
+.file-input { width: 100%; min-height: 44px; }
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check-row input { width: 22px; height: 22px; }
+.stage-box { padding-top: 6px; }
+.dialog-input-plain { width: 100%; min-height: 44px; font-size: 1rem; margin: 8px 0; }

@@ -540,7 +540,8 @@
   /* ================================================================== */
 
   function backupStatus(s, counts) {
-    const records = counts.farms + counts.fields + (counts.crops || 0) + (counts.varieties || 0) + (counts.cycles || 0) + (counts.batches || 0) + (counts.plantings || 0);
+    const records = counts.farms + counts.fields + (counts.crops || 0) + (counts.varieties || 0) + (counts.cycles || 0) + (counts.batches || 0) + (counts.plantings || 0) +
+      ['tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos'].reduce((n, k) => n + (counts[k] || 0), 0);
     const last = s.lastBackupAt;
     const days = s.backupReminderDays || 7;
     if (!records) return { level: 'none', title: 'Nothing to back up yet.', text: 'Once you add a farm, back it up regularly.' };
@@ -703,6 +704,14 @@
       }
     } catch (e) { /* ignore: the Crops tab will show the real error if there is one */ }
 
+    // Farm operations summary (Phase 3). Same rule: it must never break the dashboard.
+    try {
+      if (AMA.opsUi && AMA.opsUi.dashboardCard) {
+        const opsCard = await AMA.opsUi.dashboardCard();
+        if (opsCard) wrap.appendChild(opsCard);
+      }
+    } catch (e) { /* ignore: the Operations screens will show the real error if there is one */ }
+
     // Backup
     const bs = backupStatus(st, counts);
     const backupCard = h('section', { class: 'card' },
@@ -720,7 +729,9 @@
       h('h2', { class: 'card-title' }, icon('database'), 'Storage and offline'),
       kvList([
         ['Connection', h('span', { class: 'chip ' + (conn ? 'chip-ok' : 'chip-warn'), text: conn ? 'Online' : 'Offline' })],
-        ['Local database', 'Ready · ' + plural(counts.farms, 'farm') + ', ' + plural(counts.fields, 'field') + ', ' + plural(counts.activities, 'activity entry', 'activity entries')],
+        ['Local database', 'Ready · ' + plural(counts.farms, 'farm') + ', ' + plural(counts.fields, 'field') + ', ' + plural(counts.activities, 'activity entry', 'activity entries') +
+          (((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0)) ? ', ' + plural((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0), 'farm operations record') : '') +
+          (counts.photos ? ', ' + plural(counts.photos, 'photograph') : '')],
         ['Storage protection', h('span', { class: 'chip ' + (pt.kind === 'ok' ? 'chip-ok' : 'chip-warn'), text: pt.title })],
       ]),
       usageBar(info),
@@ -786,11 +797,15 @@
     return wrap;
   }
 
-  /** A farm or field that has crop production cycles cannot be deleted. Shows why and returns true. */
+  /** A farm or field that has crop cycles or operations records cannot be deleted. Shows why and returns true. */
   async function blockedByCycles(where, what) {
-    const n = await db.countCycles(where);
-    if (!n) return false;
-    toast('This ' + what + ' has ' + plural(n, 'crop production cycle') + ' (archived ones count too), so it cannot be deleted. Open Crops, then Cycles, and delete or change those cycles first.', 'error');
+    const b = await db.countBlockers(where);
+    if (!b.cycles && !b.records) return false;
+    const parts = [];
+    if (b.cycles) parts.push(plural(b.cycles, 'crop production cycle'));
+    if (b.records) parts.push(plural(b.records, 'operations record'));
+    toast('This ' + what + ' has ' + parts.join(' and ') + ' (archived ones count too), so it cannot be deleted. ' +
+      (b.cycles ? 'Open Crops, then Cycles, and delete or change those cycles first. ' : '') + (b.records ? 'Delete or move the operations records first.' : ''), 'error');
     return true;
   }
 
@@ -1059,6 +1074,7 @@
     const farmName = new Map(farms.map((f) => [f.id, f.name]));
     const wrap = h('div', { class: 'stack' });
     wrap.appendChild(pageHead('Records', 'Search everything stored on this phone'));
+    wrap.appendChild(link('#/ops/history', 'Farm operations history (tasks, activities, irrigation, inspections…)', 'btn btn-secondary', 'records'));
     const tabs = h('div', { class: 'tabs', role: 'tablist' }, [
       ['farms', 'Farms (' + farms.length + ')'], ['fields', 'Fields (' + fields.length + ')'], ['activity', 'Activity (' + counts.activities + ')'],
     ].map(([key, label]) => h('a', { href: '#/records/' + key, role: 'tab', 'aria-selected': String(tab === key), class: 'tab' + (tab === key ? ' active' : ''), text: label })));
@@ -1198,7 +1214,7 @@
     });
     return h('section', { class: 'card' },
       h('h2', { class: 'card-title' }, icon('backup'), 'Create encrypted backup'),
-      h('p', { class: 'muted', text: 'All farms, fields, crop records and activity are saved into one file, encrypted with a password you choose. The file is safe to keep in email or cloud storage because only the password opens it.' }),
+      h('p', { class: 'muted', text: 'All farms, fields, crop records, farm operations records, photographs and activity are saved into one file, encrypted with a password you choose. The file is safe to keep in email or cloud storage because only the password opens it.' }),
       notice('warn', 'Do not lose the password.', 'It is not stored anywhere. If you forget it, nobody can open the backup, including Ama Farms and the developers of this app. Write it down somewhere safe, apart from the file.'),
       h('div', { class: 'field' }, h('label', { for: 'bk-pw1', text: 'Backup password' }), pw1, meter.node),
       h('div', { class: 'field' }, h('label', { for: 'bk-pw2', text: 'Repeat password' }), pw2),
@@ -1212,12 +1228,19 @@
   const STORE_LABEL = {
     farms: 'Farms', fields: 'Fields', crops: 'Crops', varieties: 'Varieties', cycles: 'Crop cycles',
     batches: 'Planting batches', plantings: 'Planting records', activities: 'Activity log',
+    tasks: 'Tasks', workers: 'Workers', activityTypes: 'Own activity types', operations: 'Farm activities', irrigations: 'Irrigation records',
+    inspections: 'Crop inspections', fertilisers: 'Fertiliser records', protections: 'Crop protection records', growth: 'Growth observations',
+    stages: 'Growth stages', photos: 'Photographs',
   };
   // Singular / plural names used in sentences about deleted or added records.
   const STORE_NOUN = {
     farms: ['farm', 'farms'], fields: ['field', 'fields'], crops: ['crop', 'crops'], varieties: ['variety', 'varieties'],
     cycles: ['crop cycle', 'crop cycles'], batches: ['planting batch', 'planting batches'], plantings: ['planting record', 'planting records'],
     activities: ['activity log entry', 'activity log entries'],
+    tasks: ['task', 'tasks'], workers: ['worker', 'workers'], activityTypes: ['own activity type', 'own activity types'], operations: ['farm activity', 'farm activities'],
+    irrigations: ['irrigation record', 'irrigation records'], inspections: ['crop inspection', 'crop inspections'], fertilisers: ['fertiliser record', 'fertiliser records'],
+    protections: ['crop protection record', 'crop protection records'], growth: ['growth observation', 'growth observations'], stages: ['growth stage', 'growth stages'],
+    photos: ['photograph', 'photographs'],
   };
   const countNoun = (store, n) => n + ' ' + STORE_NOUN[store][n === 1 ? 0 : 1];
   function joinList(items) {
@@ -1357,7 +1380,7 @@
         h('fieldset', { class: 'choices' },
           h('legend', { text: 'How should the backup be restored?' }),
           h('label', { class: 'choice' }, mergeRadio, h('span', null, h('strong', { text: 'Merge (recommended). ' }), 'Add the records that are missing. Nothing on this phone is deleted.')),
-          h('label', { class: 'choice' }, replaceRadio, h('span', null, h('strong', { text: 'Replace everything. ' }), 'Delete all farms, fields, crop records and activity on this phone and use only the backup.'))));
+          h('label', { class: 'choice' }, replaceRadio, h('span', null, h('strong', { text: 'Replace everything. ' }), 'Delete all farms, fields, crop records, farm operations records, photographs and activity on this phone and use only the backup.'))));
 
       if (S.mode === 'merge' && dupCount) {
         const sel = h('select', { id: 'rs-policy', 'aria-label': 'For records that differ' },
@@ -1378,7 +1401,7 @@
       }
 
       // Outcome
-      const keptParts = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings']
+      const keptParts = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos']
         .filter((k) => k === 'farms' || k === 'fields' || p.records[k].length)
         .map((k) => countNoun(k, p.records[k].length));
       const removedParts = DS.filter((k) => plan.detail[k].removed > 0).map((k) => countNoun(k, plan.detail[k].removed));
@@ -1628,7 +1651,9 @@
       kvList([
         ['App', AMA.APP_NAME], ['Brand', AMA.BRAND], ['Version', AMA.APP_VERSION],
         ['Database', schema.name + ' (version ' + schema.version + ')'],
-        ['Stored records', plural(counts.farms, 'farm') + ', ' + plural(counts.fields, 'field') + ', ' + plural(counts.crops || 0, 'crop') + ', ' + plural(counts.cycles || 0, 'crop cycle') + ', ' + plural(counts.activities, 'activity entry', 'activity entries')],
+        ['Stored records', plural(counts.farms, 'farm') + ', ' + plural(counts.fields, 'field') + ', ' + plural(counts.crops || 0, 'crop') + ', ' + plural(counts.cycles || 0, 'crop cycle') + ', ' + plural(counts.activities, 'activity entry', 'activity entries') +
+          (((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0)) ? ', ' + plural(((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0)), 'farm operations record') : '') +
+          (counts.photos ? ', ' + plural(counts.photos, 'photograph') : '')],
         ['Secure connection', window.isSecureContext ? 'Yes (https)' : 'No - offline use and encryption need https'],
       ]),
       h('p', { class: 'small muted', text: 'All records stay on this phone. The app has no account, no cloud database and sends no farm data anywhere.' })));
@@ -1640,7 +1665,7 @@
       button('Erase all data', 'btn btn-danger-outline', async () => {
         const ok = await confirmDialog({
           title: 'Erase all data?',
-          message: ['This permanently deletes all farms, fields, crop records and activity on this phone. This cannot be undone.', 'Make a backup first if you might want these records again.'],
+          message: ['This permanently deletes all farms, fields, crop records, farm operations records, photographs and activity on this phone. This cannot be undone.', 'Make a backup first if you might want these records again.'],
           confirmText: 'Erase everything', danger: true, requireText: 'ERASE',
         });
         if (!ok) return;

@@ -17,7 +17,7 @@
   AMA.BRAND = 'Ama Farms Ltd';
   // Displayed in the app and written into every backup file.
   // Keep in step with VERSION in service-worker.js whenever you publish a change.
-  AMA.APP_VERSION = '1.1.0';
+  AMA.APP_VERSION = '1.2.0';
 
   /* ------------------------------------------------------------------ */
   /* Errors                                                              */
@@ -444,11 +444,13 @@
 
   /* Sanitising records that come from a backup file --------------------- */
 
-  const ACTIVITY_TYPE_RE = /^[a-z]{2,20}(\.[a-z]{2,20})?$/;
-  const ENTITY_TYPES = ['farm', 'field', 'crop', 'variety', 'cycle', 'batch', 'planting', 'backup', 'system'];
+  const ACTIVITY_TYPE_RE = /^[a-z][a-z_]{1,29}(\.[a-z_]{2,20})?$/;
+  const ENTITY_TYPES = ['farm', 'field', 'crop', 'variety', 'cycle', 'batch', 'planting', 'backup', 'system',
+    'task', 'operation', 'irrigation', 'inspection', 'fertiliser', 'protection', 'growth_observation', 'worker', 'activity_type', 'growth_stage', 'photo'];
   const BACKUP_KINDS = ['export', 'restore', 'safety'];
   // Stores whose records are counted in the backup history and restore previews.
-  const COUNTED_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'];
+  const COUNTED_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities',
+    'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos'];
 
   // Sanitisers for stores added by other files (crops.js registers the Phase 2 ones).
   const extraSanitizers = {};
@@ -537,7 +539,7 @@
   /* ------------------------------------------------------------------ */
 
   const DB_NAME = 'ama-farmtech-offline';
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
   const STORE = Object.freeze({
     FARMS: 'farms',
     FIELDS: 'fields',
@@ -550,7 +552,21 @@
     CYCLES: 'cycles',
     BATCHES: 'batches',
     PLANTINGS: 'plantings',
+    // Added in database version 3 (Phase 3: farm operations and crop monitoring)
+    TASKS: 'tasks',
+    WORKERS: 'workers',
+    ACTIVITY_TYPES: 'activityTypes',
+    OPERATIONS: 'operations',
+    IRRIGATIONS: 'irrigations',
+    INSPECTIONS: 'inspections',
+    FERTILISERS: 'fertilisers',
+    PROTECTIONS: 'protections',
+    GROWTH: 'growth',
+    STAGES: 'stages',
+    PHOTOS: 'photos',
   });
+  /** Phase 3 stores whose records point at a farm (and usually a field and a crop cycle). */
+  const LINKED_STORES = Object.freeze(['tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth']);
   const ALL_STORES = Object.freeze(Object.values(STORE));
 
   function ensureStore(db, tx, name, options) {
@@ -632,6 +648,47 @@
       ensureIndex(plantings, 'date', 'date');
       ensureIndex(plantings, 'createdAt', 'createdAt');
       ensureIndex(plantings, 'updatedAt', 'updatedAt');
+    },
+
+    // Version 3 (Phase 3, farm operations and crop monitoring): only ADDS stores and indexes.
+    // No existing farm, field, crop, cycle, batch, planting, activity, setting or backup record is read or changed.
+    function toVersion3(db, tx) {
+      const common = (store) => {
+        ensureIndex(store, 'createdAt', 'createdAt');
+        ensureIndex(store, 'updatedAt', 'updatedAt');
+      };
+      const linked = (name, extra) => {
+        const st = ensureStore(db, tx, name, { keyPath: 'id' });
+        ensureIndex(st, 'farmId', 'farmId');
+        ensureIndex(st, 'fieldId', 'fieldId');
+        ensureIndex(st, 'cycleId', 'cycleId');
+        ensureIndex(st, 'cropId', 'cropId');
+        (extra || []).forEach((k) => ensureIndex(st, k, k));
+        common(st);
+        return st;
+      };
+      linked(STORE.TASKS, ['status', 'dueDate', 'workerId']);
+      linked(STORE.OPERATIONS, ['date', 'category', 'typeKey']);
+      linked(STORE.IRRIGATIONS, ['date']);
+      linked(STORE.INSPECTIONS, ['date', 'severity', 'followUpDate']);
+      linked(STORE.FERTILISERS, ['date']);
+      linked(STORE.PROTECTIONS, ['date']);
+      linked(STORE.GROWTH, ['date']);
+
+      const workers = ensureStore(db, tx, STORE.WORKERS, { keyPath: 'id' });
+      ensureIndex(workers, 'nameLower', 'nameLower');
+      common(workers);
+      const types = ensureStore(db, tx, STORE.ACTIVITY_TYPES, { keyPath: 'id' });
+      ensureIndex(types, 'nameLower', 'nameLower');
+      common(types);
+      const stages = ensureStore(db, tx, STORE.STAGES, { keyPath: 'id' });
+      ensureIndex(stages, 'cropId', 'cropId');
+      ensureIndex(stages, 'dupKey', 'dupKey');
+      common(stages);
+      const photos = ensureStore(db, tx, STORE.PHOTOS, { keyPath: 'id' });
+      ensureIndex(photos, 'ownerId', 'ownerId');
+      ensureIndex(photos, 'ownerType', 'ownerType');
+      common(photos);
     },
   ];
 
@@ -823,11 +880,12 @@
   }
 
   async function deleteFarm(id) {
-    return withTx([STORE.FARMS, STORE.FIELDS, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+    return withTx([STORE.FARMS, STORE.FIELDS, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS].concat(LINKED_STORES), 'readwrite', async (s) => {
       const farm = await r(s.farms.get(id));
       if (!farm) throw new AppError('notfound', 'This farm no longer exists.');
       const inUse = await r(s.cycles.index('farmId').count(id));
-      if (inUse) throw new AppError('in_use', inUseMessage('farm', inUse));
+      const linked = await countLinked(s, 'farmId', id);
+      if (inUse || linked) throw new AppError('in_use', inUseMessage('farm', inUse, linked));
       const fieldKeys = await r(s.fields.index('farmId').getAllKeys(id));
       await Promise.all(fieldKeys.map((k) => r(s.fields.delete(k))));
       await r(s.farms.delete(id));
@@ -891,9 +949,30 @@
     });
   }
 
-  function inUseMessage(what, n) {
-    return 'This ' + what + ' has ' + n + ' crop production cycle' + (n === 1 ? '' : 's') + ' (archived ones count too), so it cannot be deleted. ' +
-      'Open Crops > Cycles and delete or change those cycles first. Nothing was deleted.';
+  function inUseMessage(what, n, m) {
+    const parts = [];
+    if (n) parts.push(n + ' crop production cycle' + (n === 1 ? '' : 's'));
+    if (m) parts.push(m + ' operations record' + (m === 1 ? '' : 's') + ' (tasks, activities, irrigation, inspections, fertiliser, crop protection or growth)');
+    return 'This ' + what + ' has ' + parts.join(' and ') + ' (archived ones count too), so it cannot be deleted. ' +
+      (n ? 'Open Crops > Cycles and delete or change those cycles first. ' : '') + (m ? 'Delete or move those operations records first. ' : '') + 'Nothing was deleted.';
+  }
+
+  /** Phase 3 records that point at a farm or field. */
+  async function countLinked(s, key, id) {
+    let total = 0;
+    for (const name of LINKED_STORES) total += await r(s[name].index(key).count(id));
+    return total;
+  }
+
+  /** What stops a farm or field from being deleted: crop cycles and Phase 3 operations records. */
+  async function countBlockers(where) {
+    const w = where || {};
+    const key = w.fieldId ? 'fieldId' : 'farmId';
+    const id = w.fieldId || w.farmId;
+    return withTx([STORE.CYCLES].concat(LINKED_STORES), 'readonly', async (s) => ({
+      cycles: await r(s.cycles.index(key).count(id)),
+      records: await countLinked(s, key, id),
+    }));
   }
 
   /** How many crop production cycles use a farm or a field (used before showing a delete confirmation). */
@@ -907,11 +986,12 @@
   }
 
   async function deleteField(id) {
-    return withTx([STORE.FIELDS, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+    return withTx([STORE.FIELDS, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS].concat(LINKED_STORES), 'readwrite', async (s) => {
       const field = await r(s.fields.get(id));
       if (!field) throw new AppError('notfound', 'This field no longer exists.');
       const inUse = await r(s.cycles.index('fieldId').count(id));
-      if (inUse) throw new AppError('in_use', inUseMessage('field', inUse));
+      const linked = await countLinked(s, 'fieldId', id);
+      if (inUse || linked) throw new AppError('in_use', inUseMessage('field', inUse, linked));
       await r(s.fields.delete(id));
       const ts = util.now();
       await r(s.activities.add(newActivity('field.delete', 'field', id, 'Field deleted: ' + field.name, ts)));
@@ -969,6 +1049,17 @@
       cycles: await r(s.cycles.count()),
       batches: await r(s.batches.count()),
       plantings: await r(s.plantings.count()),
+      tasks: await r(s.tasks.count()),
+      workers: await r(s.workers.count()),
+      activityTypes: await r(s.activityTypes.count()),
+      operations: await r(s.operations.count()),
+      irrigations: await r(s.irrigations.count()),
+      inspections: await r(s.inspections.count()),
+      fertilisers: await r(s.fertilisers.count()),
+      protections: await r(s.protections.count()),
+      growth: await r(s.growth.count()),
+      stages: await r(s.stages.count()),
+      photos: await r(s.photos.count()),
     }));
   }
   /** One consistent read of every store (used by backup and restore). */
@@ -1027,6 +1118,8 @@
       await Promise.all([
         r(s.farms.clear()), r(s.fields.clear()), r(s.activities.clear()), r(s.backups.clear()),
         r(s.crops.clear()), r(s.varieties.clear()), r(s.cycles.clear()), r(s.batches.clear()), r(s.plantings.clear()),
+        r(s.tasks.clear()), r(s.workers.clear()), r(s.activityTypes.clear()), r(s.operations.clear()), r(s.irrigations.clear()),
+        r(s.inspections.clear()), r(s.fertilisers.clear()), r(s.protections.clear()), r(s.growth.clear()), r(s.stages.clear()), r(s.photos.clear()),
       ]);
       const keys = await r(s.settings.getAllKeys());
       await Promise.all(keys.filter((k) => k !== 'schemaVersion' && k !== 'dbCreatedAt').map((k) => r(s.settings.delete(k))));
@@ -1111,6 +1204,8 @@
     listBackups,
     getCounts,
     countCycles,
+    countBlockers,
+    LINKED_STORES,
     readAll,
     getSettings,
     saveSettings,

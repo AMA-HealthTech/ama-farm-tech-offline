@@ -630,11 +630,16 @@
   }
 
   async function deleteCrop(id) {
-    return withTx([STORE.CROPS, STORE.VARIETIES, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+    return withTx([STORE.CROPS, STORE.VARIETIES, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS, STORE.STAGES].concat(db.LINKED_STORES), 'readwrite', async (s) => {
       const crop = await r(s.crops.get(id));
       if (!crop) throw new AppError('notfound', 'This crop no longer exists.');
       const cycles = await r(s.cycles.index('cropId').count(id));
       if (cycles) throw inUse('crop', 'it is used by ' + cycles + ' production cycle' + (cycles === 1 ? '' : 's'));
+      let linkedRecords = 0;
+      for (const n of db.LINKED_STORES) linkedRecords += await r(s[n].index('cropId').count(id));
+      if (linkedRecords) throw inUse('crop', 'it is used by ' + linkedRecords + ' operations record' + (linkedRecords === 1 ? '' : 's') + ' (inspections, crop protection, growth, activities or tasks)');
+      const stageKeys = await r(s.stages.index('cropId').getAllKeys(id));
+      await Promise.all(stageKeys.map((k) => r(s.stages.delete(k))));
       const varietyKeys = await r(s.varieties.index('cropId').getAllKeys(id));
       await Promise.all(varietyKeys.map((k) => r(s.varieties.delete(k))));
       await r(s.crops.delete(id));
@@ -660,9 +665,28 @@
   }
 
   async function deleteCycle(id) {
-    return withTx([STORE.CYCLES, STORE.BATCHES, STORE.PLANTINGS, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+    return withTx([STORE.CYCLES, STORE.BATCHES, STORE.PLANTINGS, STORE.ACTIVITIES, STORE.SETTINGS, STORE.PHOTOS].concat(db.LINKED_STORES), 'readwrite', async (s) => {
       const cycle = await r(s.cycles.get(id));
       if (!cycle) throw new AppError('notfound', 'This production cycle no longer exists.');
+      // Phase 3 records: growth observations belong to the cycle and go with it (with their photos).
+      // Tasks, activities, irrigation, inspections, fertiliser and crop protection records are kept, just no longer linked to it.
+      const tsU = U.now();
+      let unlinked = 0;
+      let growthDeleted = 0;
+      for (const n of db.LINKED_STORES) {
+        const rows = await r(s[n].index('cycleId').getAll(id));
+        for (const row of rows) {
+          if (n === 'growth') {
+            const ph = await r(s.photos.index('ownerId').getAllKeys(row.id));
+            await Promise.all(ph.map((k) => r(s.photos.delete(k))));
+            await r(s.growth.delete(row.id));
+            growthDeleted++;
+          } else {
+            await r(s[n].put(Object.assign({}, row, { cycleId: '', updatedAt: tsU })));
+            unlinked++;
+          }
+        }
+      }
       const batchKeys = await r(s.batches.index('cycleId').getAllKeys(id));
       const plantingKeys = await r(s.plantings.index('cycleId').getAllKeys(id));
       await Promise.all(batchKeys.map((k) => r(s.batches.delete(k))));
@@ -673,7 +697,7 @@
         (plantingKeys.length ? ', ' + plantingKeys.length + ' planting record' + (plantingKeys.length === 1 ? '' : 's') : '');
       await r(s.activities.add(db.newActivity('cycle.delete', 'cycle', id, 'Crop cycle deleted: ' + cycle.name + (extra ? ' (with ' + extra.slice(2) + ')' : ''), ts)));
       await db.touchChange(s.settings, ts);
-      return { deletedBatches: batchKeys.length, deletedPlantings: plantingKeys.length };
+      return { deletedBatches: batchKeys.length, deletedPlantings: plantingKeys.length, unlinkedOperations: unlinked, deletedGrowth: growthDeleted };
     });
   }
 
@@ -873,6 +897,7 @@
     createBatch: (i) => createRecord('batches', i),
     updateBatch: (id, i) => updateRecord('batches', id, i),
     deleteBatch,
+    H: { isDate, todayYmd, addDays },
     createPlanting: (i) => createRecord('plantings', i),
     updatePlanting: (id, i) => updateRecord('plantings', id, i),
     deletePlanting,

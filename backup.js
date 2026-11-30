@@ -7,12 +7,17 @@
  * File format (".amabackup", all integers big-endian):
  *    offset  size  field
  *    0       8     magic "AMAFTBAK"
- *    8       1     format version (1)
+ *    8       1     format version (1 = records only, 2 = records and photographs)
  *    9       1     flags (0)
  *    10      4     PBKDF2 iteration count
  *    14      16    random salt (new for every backup)
  *    30      12    random AES-GCM initialisation vector (new for every backup)
  *    42      ...   AES-256-GCM ciphertext + 16-byte authentication tag
+ *
+ * Version 2 plaintext (what is encrypted): 4 bytes = length of the JSON part, then the JSON
+ * (all records; each photograph is listed with its offset and length), then the photograph
+ * bytes one after another. Photographs are kept as raw bytes (not base64) so a backup is
+ * no bigger than the pictures themselves. Version 1 plaintext is just the JSON.
  *
  * The whole 42-byte header is passed to AES-GCM as additional authenticated data,
  * so changing any header byte makes decryption fail.
@@ -31,19 +36,24 @@
 
   const MAGIC = [0x41, 0x4d, 0x41, 0x46, 0x54, 0x42, 0x41, 0x4b]; // "AMAFTBAK"
   const FORMAT = 'ama-farmtech-backup';
-  const FORMAT_VERSION = 1;
+  const FORMAT_VERSION = 2;
+  const MIN_FORMAT_VERSION = 1;
   const HEADER_LEN = 42;
   const KDF_ITERATIONS = 600000;
   const KDF_MIN = 100000;
   const KDF_MAX = 5000000;
-  const MAX_FILE_BYTES = 100 * 1024 * 1024;
+  const MAX_FILE_BYTES = 250 * 1024 * 1024;
   const MIN_PASSWORD = 8;
   // Every store that goes into a backup file. The Phase 2 stores are optional when reading,
   // so a backup made by version 1.0.0 (farms and fields only) can still be restored.
-  const STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities', 'settings', 'backups'];
-  const OPTIONAL_STORES = ['crops', 'varieties', 'cycles', 'batches', 'plantings', 'settings', 'backups'];
+  const PHASE3_STORES = ['workers', 'activityTypes', 'stages', 'tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'photos'];
+  const STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES, ['settings', 'backups']);
+  const OPTIONAL_STORES = ['crops', 'varieties', 'cycles', 'batches', 'plantings', 'settings', 'backups'].concat(PHASE3_STORES);
   // Records that are counted in previews and replaced by a "Replace everything" restore.
-  const DATA_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'];
+  const DATA_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES);
+  const LINKED = [['tasks', 'task'], ['operations', 'farm activity'], ['irrigations', 'irrigation record'], ['inspections', 'crop inspection'],
+    ['fertilisers', 'fertiliser record'], ['protections', 'crop protection record'], ['growth', 'growth observation']];
+  const PHOTO_OWNER_LABEL = { operations: 'farm activity', inspections: 'crop inspection', growth: 'growth observation', irrigations: 'irrigation record' };
 
   // Which record points at which other record (child store, field, parent store, optional).
   // A restore is blocked if it would leave a record pointing at something that does not exist.
@@ -57,7 +67,13 @@
     ['batches', 'cycleId', 'cycles', false, 'planting batch', 'crop cycle'],
     ['plantings', 'cycleId', 'cycles', false, 'planting record', 'crop cycle'],
     ['plantings', 'batchId', 'batches', true, 'planting record', 'planting batch'],
+    ['stages', 'cropId', 'crops', false, 'growth stage', 'crop'],
+    ['tasks', 'workerId', 'workers', true, 'task', 'worker'],
   ];
+  LINKED.forEach(([store, label]) => {
+    RELATIONS.push([store, 'farmId', 'farms', false, label, 'farm'], [store, 'fieldId', 'fields', true, label, 'field'],
+      [store, 'cycleId', 'cycles', store !== 'growth', label, 'crop cycle'], [store, 'cropId', 'crops', true, label, 'crop']);
+  });
 
   class BackupError extends Error {
     constructor(code, message) {
@@ -101,7 +117,8 @@
     return { ok: true, level: 1, label: 'Fair - a longer password is safer' };
   }
 
-  async function encryptBackup(snapshot, password) {
+  /** blobs: the photograph Blobs in the same order as snapshot.stores.photos (each entry has offset and length). */
+  async function encryptBackup(snapshot, password, blobs) {
     requireCrypto();
     const salt = global.crypto.getRandomValues(new Uint8Array(16));
     const iv = global.crypto.getRandomValues(new Uint8Array(12));
@@ -113,7 +130,10 @@
     header.set(salt, 14);
     header.set(iv, 30);
     const key = await deriveKey(password, salt, KDF_ITERATIONS, 'encrypt');
-    const plain = new TextEncoder().encode(JSON.stringify(snapshot));
+    const json = new TextEncoder().encode(JSON.stringify(snapshot));
+    const lenBytes = new Uint8Array(4);
+    new DataView(lenBytes.buffer).setUint32(0, json.length, false);
+    const plain = new Uint8Array(await new Blob([lenBytes, json].concat(blobs || [])).arrayBuffer());
     const cipher = new Uint8Array(await global.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: header, tagLength: 128 }, key, plain));
     const out = new Uint8Array(HEADER_LEN + cipher.length);
     out.set(header, 0);
@@ -131,7 +151,7 @@
         'This backup file is incomplete (it was probably cut short while copying or downloading). Copy or download it again.');
     }
     const version = bytes[8];
-    if (version !== FORMAT_VERSION) {
+    if (version < MIN_FORMAT_VERSION || version > FORMAT_VERSION) {
       throw new BackupError('too_new',
         'This backup uses file format version ' + version + ', which this version of the app cannot read. Update the app and try again.');
     }
@@ -140,6 +160,7 @@
       throw new BackupError('damaged', 'The backup file header is damaged, so the file cannot be opened.');
     }
     return {
+      version,
       iterations,
       salt: bytes.slice(14, 30),
       iv: bytes.slice(30, 42),
@@ -160,14 +181,43 @@
       throw new BackupError('decrypt_failed',
         'Could not open the backup. Either the password is wrong, or the file is damaged or has been changed. Check the password and try again.');
     }
+    const damaged = () => new BackupError('damaged', 'The backup was decrypted but its contents are damaged and cannot be read.');
     let snapshot;
     try {
-      snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+      const all = new Uint8Array(plain);
+      let jsonBytes = all;
+      let base = 0;
+      if (h.version >= 2) {
+        if (all.length < 4) throw damaged();
+        const jsonLen = new DataView(all.buffer).getUint32(0, false);
+        if (jsonLen < 2 || 4 + jsonLen > all.length) throw damaged();
+        jsonBytes = all.subarray(4, 4 + jsonLen);
+        base = 4 + jsonLen;
+      }
+      snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(jsonBytes));
+      if (h.version >= 2 && snapshot && snapshot.stores && Array.isArray(snapshot.stores.photos)) {
+        const room = all.length - base;
+        snapshot.stores.photos.forEach((p) => {
+          if (!p || !Number.isInteger(p.offset) || !Number.isInteger(p.length) || p.offset < 0 || p.length < 1 || p.offset + p.length > room) throw damaged();
+          const part = all.subarray(base + p.offset, base + p.offset + p.length);
+          if (!PICTURE_MAGIC[p.mime] || !PICTURE_MAGIC[p.mime](part)) throw damaged();
+          p.blob = new Blob([part.slice()], { type: p.mime });
+          delete p.offset;
+          delete p.length;
+        });
+      }
     } catch (e) {
-      throw new BackupError('damaged', 'The backup was decrypted but its contents are damaged and cannot be read.');
+      if (e instanceof BackupError) throw e;
+      throw damaged();
     }
     return snapshot;
   }
+
+  const PICTURE_MAGIC = {
+    'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    'image/png': (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+    'image/webp': (b) => b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50,
+  };
 
   /* ------------------------------------------------------------------ */
   /* Snapshot / validation                                               */
@@ -175,25 +225,31 @@
 
   const byCreated = (a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
 
-  async function buildSnapshot() {
+  /** Reads everything in one transaction. Returns the snapshot (records) and the photograph Blobs in matching order. */
+  async function buildParts() {
     const data = await db.readAll();
-    const stores = {
-      farms: data.farms.sort(byCreated),
-      fields: data.fields.sort(byCreated),
-      crops: data.crops.sort(byCreated),
-      varieties: data.varieties.sort(byCreated),
-      cycles: data.cycles.sort(byCreated),
-      batches: data.batches.sort(byCreated),
-      plantings: data.plantings.sort(byCreated),
-      activities: data.activities.sort(byCreated),
-      settings: data.settings.filter((x) => V.PORTABLE_SETTINGS.indexOf(x.key) !== -1),
-      backups: data.backups.sort(byCreated),
-    };
+    const stores = {};
+    STORES.forEach((n) => {
+      stores[n] = (data[n] || []).slice();
+    });
+    STORES.forEach((n) => {
+      if (n !== 'settings') stores[n].sort(byCreated);
+    });
+    stores.settings = (data.settings || []).filter((x) => V.PORTABLE_SETTINGS.indexOf(x.key) !== -1);
+    const blobs = [];
+    let offset = 0;
+    stores.photos = stores.photos.map((p) => {
+      const meta = Object.assign({}, p, { offset, length: p.blob.size });
+      delete meta.blob;
+      blobs.push(p.blob);
+      offset += p.blob.size;
+      return meta;
+    });
     const counts = {};
     STORES.forEach((n) => {
       counts[n] = stores[n].length;
     });
-    return {
+    const snapshot = {
       format: FORMAT,
       formatVersion: FORMAT_VERSION,
       appName: AMA.APP_NAME,
@@ -204,6 +260,11 @@
       counts,
       stores,
     };
+    return { snapshot, blobs, photoBytes: offset };
+  }
+
+  async function buildSnapshot() {
+    return (await buildParts()).snapshot;
   }
 
   /** Validate a decrypted snapshot and return only sanitised records. */
@@ -211,7 +272,7 @@
     if (!obj || typeof obj !== 'object' || obj.format !== FORMAT) {
       throw new BackupError('not_backup', 'The decrypted file is not an AMA FarmTech backup.');
     }
-    if (!Number.isInteger(obj.formatVersion) || obj.formatVersion < 1 || obj.formatVersion > FORMAT_VERSION) {
+    if (!Number.isInteger(obj.formatVersion) || obj.formatVersion < MIN_FORMAT_VERSION || obj.formatVersion > FORMAT_VERSION) {
       throw new BackupError('too_new', 'This backup was made by a newer version of the app. Update the app and try again.');
     }
     if (!Number.isInteger(obj.dbSchemaVersion) || obj.dbSchemaVersion < 1) {
@@ -300,7 +361,10 @@
       parsed.records[name].forEach((rec) => {
         const cur = map.get(rec[key]);
         // Preferences are compared by value only (their modification time is not a real difference).
-        const same = name === 'settings' ? cur && util.stable(cur.value) === util.stable(rec.value) : cur && util.stable(cur) === util.stable(rec);
+        const noBlob = (x) => Object.assign({}, x, { blob: x.blob ? x.blob.size : 0 });
+        const same = name === 'settings' ? cur && util.stable(cur.value) === util.stable(rec.value)
+          : name === 'photos' ? cur && util.stable(noBlob(cur)) === util.stable(noBlob(rec))
+            : cur && util.stable(cur) === util.stable(rec);
         if (!cur) out.newItems.push(rec);
         else if (same) out.identical.push(rec);
         else out.different.push({ backup: rec, current: cur, newer: stamp(rec) > stamp(cur) ? 'backup' : stamp(rec) < stamp(cur) ? 'current' : 'same' });
@@ -410,6 +474,33 @@
       const b = finalRecords.batches.get(p.batchId);
       if (b && b.cycleId !== p.cycleId) mismatched++;
     });
+    // Phase 3 records: the field and the cycle must belong to the record's farm (and the cycle to the field).
+    LINKED.forEach(([store]) => {
+      finalRecords[store].forEach((x) => {
+        const f = x.fieldId ? finalRecords.fields.get(x.fieldId) : null;
+        const c = x.cycleId ? finalRecords.cycles.get(x.cycleId) : null;
+        if (f && f.farmId !== x.farmId) mismatched++;
+        if (c && (c.farmId !== x.farmId || (x.fieldId && c.fieldId !== x.fieldId))) mismatched++;
+      });
+    });
+    // A farm activity that uses one of your own activity types needs that type; a photograph needs its record.
+    let missingPhotoOwner = 0;
+    let missingType = 0;
+    finalRecords.operations.forEach((x) => {
+      if (/^[0-9a-f-]{36}$/.test(x.typeKey) && !finalRecords.activityTypes.has(x.typeKey)) missingType++;
+    });
+    finalRecords.photos.forEach((p) => {
+      const owners = finalRecords[p.ownerType];
+      if (!owners || !owners.has(p.ownerId)) missingPhotoOwner++;
+    });
+    if (missingType) {
+      orphans += missingType;
+      problems.push(missingType + ' farm activit' + (missingType === 1 ? 'y' : 'ies') + ' in the result would use an activity type that does not exist. The restore was blocked to protect your data.');
+    }
+    if (missingPhotoOwner) {
+      orphans += missingPhotoOwner;
+      problems.push(missingPhotoOwner + ' photograph' + (missingPhotoOwner === 1 ? '' : 's') + ' in the result would not belong to any record. The restore was blocked to protect your data.');
+    }
     if (mismatched) {
       orphans += mismatched;
       problems.push(mismatched + ' record' + (mismatched === 1 ? '' : 's') + ' in the result would point at records that do not match each other (for example a crop cycle whose field belongs to a different farm). The restore was blocked to protect your data.');
@@ -492,8 +583,12 @@
     const kind = options && options.kind === 'safety' ? 'safety' : 'export';
     const pw = String(password || '');
     if (pw.length < MIN_PASSWORD) throw new BackupError('weak_password', 'Use a password of at least ' + MIN_PASSWORD + ' characters.');
-    const snapshot = await buildSnapshot();
-    const bytes = await encryptBackup(snapshot, pw);
+    const parts = await buildParts();
+    const snapshot = parts.snapshot;
+    if (parts.photoBytes > MAX_FILE_BYTES - 20 * 1024 * 1024) {
+      throw new BackupError('too_big', 'Your photographs are too large for one backup file (' + Math.round(parts.photoBytes / 1048576) + ' MB; the limit is about ' + Math.round((MAX_FILE_BYTES - 20 * 1048576) / 1048576) + ' MB). Delete some photographs you no longer need, then back up again. Nothing was deleted.');
+    }
+    const bytes = await encryptBackup(snapshot, pw, parts.blobs);
     return {
       kind,
       bytes,
@@ -523,7 +618,7 @@
         note: '',
       }));
       const label = file.kind === 'safety' ? 'Safety backup created' : 'Encrypted backup created';
-      const cropPart = (c.cycles || 0) + (c.crops || 0) ? ', ' + (c.crops || 0) + ' crops, ' + (c.cycles || 0) + ' crop cycles' : '';
+      const cropPart = ((c.cycles || 0) + (c.crops || 0) ? ', ' + (c.crops || 0) + ' crops, ' + (c.cycles || 0) + ' crop cycles' : '') + (c.photos ? ', ' + c.photos + ' photographs' : '');
       await r(s.activities.add(db.newActivity(file.kind === 'safety' ? 'backup.safety' : 'backup.export', 'backup', '',
         label + ' (' + c.farms + ' farms, ' + c.fields + ' fields' + cropPart + ')', util.now())));
       await r(s.settings.put({ key: 'lastBackupAt', value: ts, updatedAt: ts }));
@@ -570,6 +665,8 @@
     DATA_STORES,
     passwordStrength,
     buildSnapshot,
+    buildParts,
+    MAX_FILE_BYTES,
     encryptBackup,
     decryptBackup,
     parseSnapshot,

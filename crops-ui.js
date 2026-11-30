@@ -1119,11 +1119,16 @@
       link('#/crops/cycle/' + id + '/edit', 'Edit cycle', 'btn btn-secondary', 'edit'),
       archiveButton(c, 'Production cycle', C.setCycleArchived, 'It is hidden from the active lists and from the field area check, but kept with all its records. You can restore it at any time.'),
       button('Delete', 'btn btn-danger-outline', async () => {
-        const extra = [batches.length ? plural(batches.length, 'planting batch', 'planting batches') : '', records.length ? plural(records.length, 'planting record') : ''].filter(Boolean);
+        let growthCount = 0;
+        try {
+          growthCount = AMA.ops ? (await AMA.ops.getAll('growth')).filter((g) => g.cycleId === id).length : 0;
+        } catch (e) { /* ignore: the delete itself still checks */ }
+        const extra = [batches.length ? plural(batches.length, 'planting batch', 'planting batches') : '', records.length ? plural(records.length, 'planting record') : '', growthCount ? plural(growthCount, 'growth observation') + ' (with their photographs)' : ''].filter(Boolean);
         const ok = await confirmDialog({
           title: 'Delete "' + c.name + '" permanently?',
           message: [
             extra.length ? 'This also permanently deletes its ' + extra.join(' and ') + '.' : 'This production cycle has no planting batches or records.',
+            'Tasks, farm activities, irrigation, inspection, fertiliser and crop protection records are NOT deleted. They stay on your farm and are only unlinked from this cycle.',
             'This cannot be undone. If you only want to hide it, choose Archive instead.',
             'Tip: make a backup first.',
           ],
@@ -1225,6 +1230,14 @@
       link('#/crops/cycle/' + id + '/record/new', 'Add planting record', 'btn btn-primary btn-small', 'plus'),
       kvList([['Created', UI.fmtDate(c.createdAt, true)], ['Last changed', UI.fmtDate(c.updatedAt, true)]]),
     ]));
+
+    // 8. Farm operations for this cycle (Phase 3). Must never break the Phase 2 cycle page.
+    try {
+      if (AMA.opsUi && AMA.opsUi.cycleSection) {
+        const ops = await AMA.opsUi.cycleSection(c);
+        if (ops) wrap.appendChild(ops);
+      }
+    } catch (e) { /* ignore */ }
     return wrap;
   }
 
@@ -1500,5 +1513,9 @@
   };
 
   UI.addRoutes(ROUTES, VIEWS);
-  AMA.cropsUi = { dashboardCard, fieldSection };
+  AMA.cropsUi = {
+    dashboardCard, fieldSection,
+    // small building blocks shared with the Phase 3 screens (ops-ui.js)
+    helpers: { formPage, section, row, chips, crumb, fmtYmd, group, fillSelect, pre, byName, num, showErrors, statusChip, archivedChip, anchor, cycleSub },
+  };
 })(window);
