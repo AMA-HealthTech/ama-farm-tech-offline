@@ -477,3 +477,41 @@ input:focus, select:focus, textarea:focus { border-color: var(--green-600); outl
 .check-row input { width: 22px; height: 22px; }
 .stage-box { padding-top: 6px; }
 .dialog-input-plain { width: 100%; min-height: 44px; font-size: 1rem; margin: 8px 0; }
+
+/* ---------- Phase 3.1: simple daily activities ---------- */
+.ts-upcoming { background: var(--info-bg); color: var(--info); }
+.ts-today { background: var(--surface-2); color: var(--text); }
+.act-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.act-card { border: 1px solid var(--border); border-left: 6px solid #8a948c; border-radius: var(--radius); background: var(--white); overflow: hidden; }
+.act-upcoming { border-left-color: #2b7bb9; }
+.act-overdue { border-color: #e3a29d; border-left-color: var(--danger); background: #fff6f5; }
+.act-main { display: block; padding: 12px 14px 6px; color: inherit; text-decoration: none; min-height: 44px; }
+.act-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.act-title { font-weight: 750; font-size: 1.08rem; overflow-wrap: anywhere; }
+.act-alert { color: var(--danger); width: 22px; height: 22px; flex: none; }
+.act-crop { font-weight: 600; overflow-wrap: anywhere; }
+.act-due-red { color: var(--danger); font-weight: 600; }
+.act-actions { padding: 6px 14px 14px; display: grid; gap: 8px; }
+.act-done { min-height: 48px; }
+.act-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.act-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.act-count { border: 1px solid var(--border); border-radius: 12px; padding: 8px 2px; text-align: center; background: var(--white); }
+.act-count-n { font-size: 1.5rem; font-weight: 750; line-height: 1.2; }
+.act-count-l { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+.act-count-upcoming .act-count-n { color: #1b6aa5; }
+.act-count-done .act-count-n { color: var(--green-700); }
+.act-count-overdue { background: var(--danger-bg); border-color: var(--danger); }
+.act-count-overdue .act-count-n, .act-count-overdue .act-count-l { color: var(--danger); }
+.act-alertbar { display: flex; align-items: center; gap: 10px; background: var(--danger); color: #fff; border-radius: 12px; padding: 12px 14px; text-decoration: none; font-weight: 650; min-height: 48px; }
+.act-alertbar .icon { flex: none; width: 24px; height: 24px; }
+.act-section-overdue { border: 2px solid var(--danger); }
+.act-section-overdue .card-title { color: var(--danger); }
+.act-red { color: var(--danger); }
+.chip .icon { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.add-activity { min-height: 52px; font-size: 1.1rem; }
+.undo-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + 14px); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--green-900); color: #fff; border-radius: 12px; padding: 8px 8px 8px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); max-width: 560px; margin: 0 auto; }
+.undo-text { flex: 1; font-size: 0.95rem; overflow-wrap: anywhere; }
+.date-row { display: flex; gap: 8px; align-items: center; }
+.date-row input, .list-input { flex: 1; min-width: 0; min-height: 44px; font-size: 1rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); color: var(--text); }
+.where-line { margin: 0; font-size: 0.9rem; color: var(--green-800); background: var(--green-50); padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere; }
+@media (max-width: 340px) { .act-counts { grid-template-columns: 1fr 1fr; } }

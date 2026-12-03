@@ -133,7 +133,8 @@
       ['granules', 'Granules'],
       ['other', 'Other'],
     ],
-    photoOwner: [['operations', 'Farm activity'], ['inspections', 'Crop inspection'], ['growth', 'Growth observation'], ['irrigations', 'Irrigation record']],
+    photoOwner: [['operations', 'Farm activity'], ['inspections', 'Crop inspection'], ['growth', 'Growth observation'], ['irrigations', 'Irrigation record'], ['tasks', 'Scheduled activity']],
+    repeat: [['', 'Does not repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['interval', 'Every few days'], ['custom', 'On dates I choose']],
   };
 
   /** Built-in activity types: key -> [label, category]. */
@@ -240,6 +241,7 @@
     iso: (k) => ({ k, t: 'iso' }),
     internalInt: (k) => ({ k, t: 'isoInt' }),
     internalDate: (k) => ({ k, t: 'idate' }),
+    dates: (k, label) => ({ k, t: 'dates', label }),
   };
 
   const COST = T.dec('cost', 'Cost', 0, 1000000000000, 2, true);
@@ -250,9 +252,11 @@
       store: STORE.TASKS, entity: 'task', noun: 'Task', cycle: 'optional', crop: false, archive: true,
       label: (rec) => rec.title,
       fields: [
-        T.text('title', 'Task', 120, true), T.long('description', 'Description'),
-        T.select('priority', 'Priority', 'priority', true), T.date('dueDate', 'Due date', true, false),
+        T.text('title', 'Activity', 120, true), T.long('description', 'Description'),
+        T.select('priority', 'Priority', 'priority', true), T.date('dueDate', 'Scheduled date', true, false),
         T.select('status', 'Status', 'taskStatus', true), T.iso('completedAt'), T.internalDate('originalDueDate'), T.internalInt('rescheduleCount'),
+        T.select('repeat', 'Repeat', 'repeat'), T.int('repeatEvery', 'Repeat every (days)', 1, 365), T.dates('customDates', 'Other dates'),
+        T.long('materials', 'Materials', MAX.text), Object.assign({}, COST, { label: 'Estimated cost' }),
         T.long('notes', 'Notes', MAX.notes),
       ],
     },
@@ -371,7 +375,7 @@
           v[f.k] = '';
         } else {
           if (f.noFuture && opts.strictFuture && s > addDays(todayYmd(opts.timeZone), 1)) {
-            errors[f.k] = 'This date is in the future. Records are for work already done. Use a task for work that is still to be done.';
+            errors[f.k] = 'This date is in the future. Records are for work already done. Use a scheduled activity for work that is still to be done.';
           }
           v[f.k] = s;
         }
@@ -425,6 +429,14 @@
       case 'idate': {
         const s = typeof raw === 'string' ? raw : '';
         v[f.k] = isDate(s) ? s : '';
+        break;
+      }
+      case 'dates': {
+        const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\s,;]+/) : [];
+        const clean = list.map((x) => cleanText(x)).filter(Boolean);
+        if (clean.some((x) => !isDate(x))) errors[f.k] = f.label + ': choose valid dates.';
+        else if (clean.length > 60) errors[f.k] = f.label + ': at most 60 dates.';
+        v[f.k] = errors[f.k] ? [] : Array.from(new Set(clean)).sort();
         break;
       }
       case 'isoInt': {
@@ -482,6 +494,16 @@
     tasks: (v, errors) => {
       if (v.status === 'completed' && !v.completedAt) v.completedAt = U.now();
       if (v.status !== 'completed') v.completedAt = '';
+      if (v.repeat === 'interval') {
+        if ((v.repeatEvery === null || v.repeatEvery === undefined) && !errors.repeatEvery) errors.repeatEvery = 'Enter every how many days the activity repeats, for example 2.';
+      } else {
+        v.repeatEvery = null;
+      }
+      if (v.repeat === 'custom') {
+        if (v.dueDate && (v.customDates || []).some((x) => x <= v.dueDate) && !errors.customDates) errors.customDates = 'The other dates must all be after the first scheduled date.';
+      } else {
+        v.customDates = [];
+      }
     },
   };
 
@@ -580,7 +602,11 @@
   /** Fields that exist only on stored records (not typed into the form), set from the form input. */
   function extras(kind, v, input) {
     const out = {};
-    if (kind === 'tasks') out.workerId = typeof input.workerId === 'string' && U.isUuid(input.workerId) ? input.workerId : '';
+    if (kind === 'tasks') {
+      out.workerId = typeof input.workerId === 'string' && U.isUuid(input.workerId) ? input.workerId : '';
+      // set only by the app when a repeating activity is completed: the completed copy points at its repeating activity
+      out.seriesId = typeof input.seriesId === 'string' && U.isUuid(input.seriesId) ? input.seriesId : '';
+    }
     if (kind === 'workers' || kind === 'activityTypes') out.nameLower = nameKey(v.name);
     if (kind === 'stages') {
       out.cropId = typeof input.cropId === 'string' ? input.cropId : '';
@@ -599,7 +625,7 @@
     return base;
   }
 
-  const ACTIVITY_NOUN = { task: 'Task', operation: 'Farm activity', irrigation: 'Irrigation', inspection: 'Crop inspection', fertiliser: 'Fertiliser record', protection: 'Crop protection record', 'growth observation': 'Growth observation', worker: 'Worker', 'activity type': 'Activity type', 'growth stage': 'Growth stage' };
+  const ACTIVITY_NOUN = { task: 'Scheduled activity', operation: 'Farm activity', irrigation: 'Irrigation', inspection: 'Crop inspection', fertiliser: 'Fertiliser record', protection: 'Crop protection record', 'growth observation': 'Growth observation', worker: 'Worker', 'activity type': 'Activity type', 'growth stage': 'Growth stage' };
 
   async function createRecord(kind, input, opts) {
     const e = ENT[kind];
@@ -688,6 +714,12 @@
         const ts0 = U.now();
         await Promise.all(tasks.map((t) => r(s.tasks.put(Object.assign({}, t, { workerId: '', assigneeName: t.assigneeName || existing.name, updatedAt: ts0 })))));
       }
+      if (kind === 'tasks') {
+        // completed copies of a repeating activity stay in the history; they just stop pointing at the deleted one
+        const all = await r(s.tasks.getAll());
+        const ts1 = U.now();
+        await Promise.all(all.filter((x) => x.seriesId === id).map((x) => r(s.tasks.put(Object.assign({}, x, { seriesId: '', updatedAt: ts1 })))));
+      }
       await r(s[e.store].delete(id));
       const ts = U.now();
       const t = e.entity.replace(' ', '_');
@@ -714,14 +746,126 @@
   /* Task actions ------------------------------------------------------- */
 
   const startTask = (id) => patchRecord('tasks', id, { status: 'in_progress', completedAt: '' }, 'start', 'started');
-  const completeTask = (id) => patchRecord('tasks', id, { status: 'completed', completedAt: U.now() }, 'complete', 'completed');
-  const reopenTask = (id) => patchRecord('tasks', id, { status: 'pending', completedAt: '' }, 'reopen', 'reopened');
   const cancelTask = (id) => patchRecord('tasks', id, { status: 'cancelled', completedAt: '' }, 'cancel', 'cancelled');
+
+  /* Repeating activities ------------------------------------------------ */
+
+  const REPEAT_STEP = { daily: 1, weekly: 7 };
+  const dayNum = (ymd) => Math.round(Date.parse(ymd + 'T00:00:00Z') / 86400000);
+
+  /** True when completing this activity should schedule another one. */
+  function isRepeating(t) {
+    return t.repeat === 'daily' || t.repeat === 'weekly' || t.repeat === 'interval' || (t.repeat === 'custom' && Array.isArray(t.customDates) && t.customDates.length > 0);
+  }
+
+  /**
+   * The next scheduled date of a repeating activity once the current one is completed.
+   * Every few days / daily / weekly: the first date of the pattern that is after TODAY, so a late completion never
+   * leaves a pile of old dates and a missed date is never counted as done. Chosen dates: simply the next chosen date.
+   * Returns '' when nothing follows.
+   */
+  function nextDueDate(t, today) {
+    if (!isRepeating(t)) return '';
+    if (t.repeat === 'custom') return t.customDates[0];
+    const step = t.repeat === 'interval' ? t.repeatEvery || 1 : REPEAT_STEP[t.repeat];
+    const k = Math.max(1, Math.floor((dayNum(today) - dayNum(t.dueDate)) / step) + 1);
+    return addDays(t.dueDate, k * step);
+  }
+
+  /** A short sentence such as "Every 2 days" or "On 3 chosen dates". */
+  function repeatText(t) {
+    switch (t.repeat) {
+      case 'daily': return 'Every day';
+      case 'weekly': return 'Every week';
+      case 'interval': return 'Every ' + (t.repeatEvery === 1 ? 'day' : (t.repeatEvery || '?') + ' days');
+      case 'custom': return 'On chosen dates' + (t.customDates && t.customDates.length ? ' (' + (t.customDates.length + 1) + ' in all, ' + t.customDates.length + ' still to come after this one)' : '');
+      default: return '';
+    }
+  }
+
+  /**
+   * Complete an activity (one tap). A one-off activity becomes completed. A repeating activity keeps ONE record that moves on to its
+   * next date, and the completion is saved as a separate completed record, so the history shows every real completion.
+   * opts.today = today's date in the farm's time zone.
+   * Returns { completed, next } (next = the repeating activity with its new date, or null).
+   */
+  async function completeTask(id, opts) {
+    const today = (opts && opts.today) || todayYmd();
+    return withTx([STORE.TASKS, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+      const t = await r(s.tasks.get(id));
+      if (!t) throw new AppError('notfound', 'This activity no longer exists.');
+      if (t.status === 'completed') return { completed: t, next: null };
+      if (t.status === 'cancelled') throw new AppError('state', 'This activity was cancelled. Reschedule it first if you want to complete it.');
+      const ts = U.now();
+      const nextDate = nextDueDate(t, today);
+      let completed;
+      let next = null;
+      if (!nextDate) {
+        completed = Object.assign({}, t, { status: 'completed', completedAt: ts, updatedAt: ts });
+        await r(s.tasks.put(completed));
+        await r(s.activities.add(db.newActivity('task.complete', 'task', id, 'Activity completed: ' + t.title, ts)));
+      } else {
+        completed = Object.assign({}, t, {
+          id: U.uuid(), status: 'completed', completedAt: ts, repeat: '', repeatEvery: null, customDates: [], seriesId: t.id, createdAt: ts, updatedAt: ts,
+        });
+        next = Object.assign({}, t, {
+          dueDate: nextDate, originalDueDate: nextDate, rescheduleCount: 0, status: 'pending', completedAt: '',
+          customDates: t.repeat === 'custom' ? t.customDates.slice(1) : [], updatedAt: ts,
+        });
+        await r(s.tasks.add(completed));
+        await r(s.tasks.put(next));
+        await r(s.activities.add(db.newActivity('task.complete', 'task', completed.id, 'Activity completed: ' + t.title + ' (next on ' + nextDate + ')', ts)));
+      }
+      await db.touchChange(s.settings, ts);
+      return { completed, next };
+    });
+  }
+
+  /**
+   * Undo a completion. A completed copy of a repeating activity is removed and its series goes back to that date (only the most
+   * recent completion can be undone). Any other completed activity simply becomes pending again.
+   */
+  async function reopenTask(id) {
+    return withTx([STORE.TASKS, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+      const t = await r(s.tasks.get(id));
+      if (!t) throw new AppError('notfound', 'This activity no longer exists.');
+      const ts = U.now();
+      let out;
+      const series = t.status === 'completed' && t.seriesId ? await r(s.tasks.get(t.seriesId)) : null;
+      if (series) {
+        if (series.status === 'cancelled' || series.status === 'completed') {
+          throw new AppError('cannot_undo', 'The repeating activity this belongs to has since been stopped, so this completion cannot be undone. Add the activity again instead.');
+        }
+        const all = await r(s.tasks.getAll());
+        if (all.some((x) => x.seriesId === series.id && x.status === 'completed' && x.id !== t.id && x.completedAt > t.completedAt)) {
+          throw new AppError('cannot_undo', 'Only the most recent completion of a repeating activity can be undone.');
+        }
+        const dates = series.repeat === 'custom' ? Array.from(new Set([series.dueDate].concat(series.customDates || []))).filter((x) => x > t.dueDate).sort() : [];
+        out = Object.assign({}, series, {
+          dueDate: t.dueDate, originalDueDate: t.originalDueDate || t.dueDate, rescheduleCount: t.rescheduleCount || 0, status: 'pending', completedAt: '', customDates: dates, updatedAt: ts,
+        });
+        await r(s.tasks.put(out));
+        await r(s.tasks.delete(t.id));
+      } else {
+        out = Object.assign({}, t, { status: 'pending', completedAt: '', seriesId: t.status === 'completed' ? '' : t.seriesId, updatedAt: ts });
+        await r(s.tasks.put(out));
+      }
+      await r(s.activities.add(db.newActivity('task.reopen', 'task', out.id, 'Completion undone: ' + t.title, ts)));
+      await db.touchChange(s.settings, ts);
+      return out;
+    });
+  }
+
+  /** Move the current date of an activity. The original date is kept. A repeating activity continues from the new date. */
   async function rescheduleTask(id, newDate) {
     if (!isDate(newDate)) throw new ValidationError({ dueDate: 'Choose a valid date.' });
     const t = await getRecord('tasks', id);
-    if (!t) throw new AppError('notfound', 'This task no longer exists.');
-    return patchRecord('tasks', id, { dueDate: newDate, rescheduleCount: (t.rescheduleCount || 0) + (newDate !== t.dueDate ? 1 : 0), status: t.status === 'completed' || t.status === 'cancelled' ? 'pending' : t.status, completedAt: '' }, 'reschedule', 'rescheduled');
+    if (!t) throw new AppError('notfound', 'This activity no longer exists.');
+    return patchRecord('tasks', id, {
+      dueDate: newDate, rescheduleCount: (t.rescheduleCount || 0) + (newDate !== t.dueDate ? 1 : 0),
+      status: t.status === 'completed' || t.status === 'cancelled' ? 'pending' : t.status, completedAt: '',
+      customDates: t.repeat === 'custom' ? (t.customDates || []).filter((x) => x > newDate) : (t.customDates || []),
+    }, 'reschedule', 'rescheduled');
   }
   /** Mark (or unmark) an inspection's follow-up as done. */
   const setFollowUpDone = (id, done) => patchRecord('inspections', id, { followUpDoneAt: done ? U.now() : '' }, done ? 'followup_done' : 'followup_reopen', done ? 'follow-up done' : 'follow-up reopened');
@@ -732,6 +876,135 @@
     if (t.status === 'cancelled') return 'cancelled';
     if (t.dueDate < today) return 'overdue';
     return t.status;
+  }
+
+  /* Activity lists (Phase 3.1) ----------------------------------------- */
+
+  const LIST_MAX_ITEMS = 40;
+  const LIST_NAME_MAX = 60;
+  /**
+   * Starting points only. They are plain names, not schedules, and the user can rename, remove or add anything.
+   * A crop without its own starting list gets the short general list, which is also just a starting point.
+   */
+  const STARTER_LISTS = [
+    { match: ['tomato'], label: 'tomatoes', items: ['Watering', 'Weeding', 'Staking', 'Pruning', 'Fertiliser application', 'Pest inspection', 'Disease inspection', 'Spraying', 'Crop monitoring', 'Harvesting'] },
+    { match: ['cabbage'], label: 'cabbage', items: ['Watering', 'Weeding', 'Fertiliser application', 'Pest inspection', 'Disease inspection', 'Crop monitoring', 'Harvesting'] },
+    { match: ['maize', 'corn'], label: 'maize', items: ['Planting', 'Weeding', 'Fertiliser application', 'Pest inspection', 'Crop monitoring', 'Harvesting'] },
+  ];
+  const GENERAL_LIST = ['Watering', 'Weeding', 'Fertiliser application', 'Pest inspection', 'Crop monitoring', 'Harvesting'];
+
+  function starterFor(cropName) {
+    const n = cleanText(cropName).toLowerCase();
+    const hit = STARTER_LISTS.find((x) => x.match.some((m) => n === m || n.indexOf(m) === 0));
+    return hit ? { items: hit.items.slice(), label: hit.label, general: false } : { items: GENERAL_LIST.slice(), label: 'general', general: true };
+  }
+
+  /** Trim, drop blanks, merge duplicates (capitals ignored). { items } or { error }. */
+  function cleanListItems(raw) {
+    const list = Array.isArray(raw) ? raw : [];
+    const out = [];
+    const seen = new Set();
+    for (const x of list) {
+      const name = cleanText(typeof x === 'string' ? x : '');
+      if (!name) continue;
+      if (name.length > LIST_NAME_MAX) return { error: 'An activity name can have at most ' + LIST_NAME_MAX + ' characters.' };
+      const k = name.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(name);
+    }
+    if (out.length > LIST_MAX_ITEMS) return { error: 'A list can hold at most ' + LIST_MAX_ITEMS + ' activities.' };
+    return { items: out };
+  }
+
+  /**
+   * The activity list of a production cycle: its own list if it has one, else the crop's saved template, else the starting list
+   * for that crop. cycle may be null (then cropId is used). Returns { items, source: 'cycle' | 'crop' | 'starter' | 'general' }.
+   */
+  function activityListFor(d, cycle, cropId) {
+    const lists = d.activityLists || [];
+    if (cycle) {
+      const own = lists.find((l) => l.cycleId === cycle.id);
+      if (own) return { items: own.items.slice(), source: 'cycle', record: own };
+    }
+    const cid = cycle ? cycle.cropId : cropId || '';
+    const tmpl = cid ? lists.find((l) => l.cropId === cid && !l.cycleId) : null;
+    if (tmpl) return { items: tmpl.items.slice(), source: 'crop', record: tmpl };
+    const crop = (d.crops || []).find((c) => c.id === cid);
+    const st = starterFor(crop ? crop.name : '');
+    return { items: st.items, source: st.general ? 'general' : 'starter', label: st.label };
+  }
+
+  /** Save the list of a production cycle (scope.cycleId) or the template of a crop (scope.cropId). */
+  async function saveActivityList(scope, rawItems) {
+    const c = cleanListItems(rawItems);
+    if (c.error) throw new ValidationError({ items: c.error });
+    return withTx([STORE.ACTIVITY_LISTS, STORE.CYCLES, STORE.CROPS, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+      let cropId = (scope && scope.cropId) || '';
+      const cycleId = (scope && scope.cycleId) || '';
+      let label;
+      if (cycleId) {
+        const cycle = await r(s.cycles.get(cycleId));
+        if (!cycle) throw new AppError('notfound', 'This production cycle no longer exists.');
+        cropId = cycle.cropId;
+        label = 'cycle ' + cycle.name;
+      }
+      const crop = await r(s.crops.get(cropId));
+      if (!crop) throw new AppError('notfound', 'This crop no longer exists.');
+      if (!cycleId) label = 'crop ' + crop.name;
+      const existing = (await r(s.activityLists.index('cropId').getAll(cropId))).find((l) => (l.cycleId || '') === cycleId);
+      const ts = U.now();
+      const rec = existing ? Object.assign({}, existing, { items: c.items, updatedAt: ts }) : { id: U.uuid(), cropId, cycleId, items: c.items, createdAt: ts, updatedAt: ts };
+      await r(s.activityLists.put(rec));
+      await r(s.activities.add(db.newActivity('activity_list.save', 'activity_list', rec.id, 'Activity list saved for ' + label, ts)));
+      await db.touchChange(s.settings, ts);
+      return rec;
+    });
+  }
+
+  /** Remove a saved list so the cycle (or crop) goes back to the crop template / starting list. */
+  async function resetActivityList(scope) {
+    return withTx([STORE.ACTIVITY_LISTS, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+      const cycleId = (scope && scope.cycleId) || '';
+      const all = await r(s.activityLists.index(cycleId ? 'cycleId' : 'cropId').getAll(cycleId || scope.cropId));
+      const hit = all.find((l) => (l.cycleId || '') === cycleId);
+      if (!hit) return false;
+      await r(s.activityLists.delete(hit.id));
+      const ts = U.now();
+      await r(s.activities.add(db.newActivity('activity_list.reset', 'activity_list', hit.id, 'Activity list reset to the starting list', ts)));
+      await db.touchChange(s.settings, ts);
+      return true;
+    });
+  }
+
+  /* Daily activity figures ---------------------------------------------- */
+
+  const PRIO_RANK = { low: 0, normal: 1, high: 2, urgent: 3 };
+
+  /** The calendar day (in the farm's time zone) of a saved moment. */
+  function ymdInZone(iso, timeZone) {
+    const tz = U.isValidTimeZone(timeZone) ? timeZone : 'UTC';
+    const p = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(iso)).forEach((x) => { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+
+  /**
+   * What the daily screens show, from saved activities only: today, upcoming (every future date), overdue (due date passed and
+   * not completed or cancelled), and how many were completed today. Overdue activities never drop out until they are completed,
+   * rescheduled or cancelled.
+   */
+  function dailySummary(d, today, timeZone) {
+    const live = d.tasks.filter((t) => !t.archivedAt);
+    const open = live.filter((t) => t.status === 'pending' || t.status === 'in_progress');
+    const order = (a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : (PRIO_RANK[b.priority] || 0) - (PRIO_RANK[a.priority] || 0) || (a.createdAt < b.createdAt ? -1 : 1));
+    return {
+      today: open.filter((t) => t.dueDate === today).sort(order),
+      upcoming: open.filter((t) => t.dueDate > today).sort(order),
+      overdue: open.filter((t) => t.dueDate < today).sort(order),
+      doneToday: live.filter((t) => t.status === 'completed' && t.completedAt && ymdInZone(t.completedAt, timeZone) === today)
+        .sort((a, b) => (a.completedAt < b.completedAt ? 1 : -1)),
+    };
   }
 
   /* Growth stages ------------------------------------------------------ */
@@ -898,11 +1171,12 @@
   async function loadAll() {
     const base = await C.loadAll();
     const names = KINDS.concat(['workers', 'activityTypes', 'stages']);
-    const more = await withTx(names.map((n) => ENT[n].store), 'readonly', async (s) => {
+    const more = await withTx(names.map((n) => ENT[n].store).concat([STORE.ACTIVITY_LISTS]), 'readonly', async (s) => {
       const out = {};
       await Promise.all(names.map(async (n) => {
         out[n] = (await r(s[ENT[n].store].getAll())).sort(byCreated);
       }));
+      out.activityLists = (await r(s.activityLists.getAll())).sort(byCreated);
       return out;
     });
     return Object.assign(base, more);
@@ -971,7 +1245,7 @@
   /* ------------------------------------------------------------------ */
 
   const KIND_LABEL = {
-    tasks: 'Task', operations: 'Activity', irrigations: 'Irrigation', inspections: 'Inspection', fertilisers: 'Fertiliser',
+    tasks: 'Scheduled activity', operations: 'Activity', irrigations: 'Irrigation', inspections: 'Inspection', fertilisers: 'Fertiliser',
     protections: 'Crop protection', growth: 'Growth', plantings: 'Planting record',
   };
   const KIND_SLUG = { tasks: 'task', operations: 'activity', irrigations: 'irrigation', inspections: 'inspection', fertilisers: 'fertiliser', protections: 'protection', growth: 'growth' };
@@ -1024,7 +1298,7 @@
     d.fertilisers.forEach((x) => push('fertilisers', x, x.date, x.productName, units.group(String(x.quantity)) + ' ' + x.unit, 'nutrition'));
     d.protections.forEach((x) => push('protections', x, x.date, x.productName, [optionLabel('protectionCategory', x.category), x.target].filter(Boolean).join(' · '), 'protection'));
     d.growth.forEach((x) => push('growth', x, x.date, 'Growth · ' + x.stage, x.avgHeightCm != null ? 'Average height ' + x.avgHeightCm + ' cm' : '', 'monitoring'));
-    d.tasks.forEach((x) => push('tasks', x, x.dueDate, x.title, optionLabel('taskStatus', x.status) + ' · due ' + x.dueDate, 'task'));
+    d.tasks.forEach((x) => push('tasks', x, x.dueDate, x.title, optionLabel('taskStatus', x.status) + ' · scheduled ' + x.dueDate + (x.status === 'completed' && x.completedAt ? ' · completed ' + x.completedAt.slice(0, 10) : '') + (x.repeat ? ' · ' + repeatText(x).toLowerCase() : ''), 'task'));
     (d.plantings || []).forEach((x) => {
       const cycle = m.cycles.get(x.cycleId);
       if (!cycle) return;
@@ -1169,6 +1443,20 @@
   }
   Object.keys(ENT).forEach((kind) => V.registerSanitizer(kind, (rec) => sanitizeRecord(kind, rec)));
 
+  /** The activity list of a crop (template) or of one production cycle. */
+  V.registerSanitizer('activityLists', (rec) => {
+    if (!U.isUuid(rec.id)) return { ok: false, error: 'missing or invalid id' };
+    if (!U.isIso(rec.createdAt)) return { ok: false, error: 'missing or invalid creation date' };
+    if (!U.isIso(rec.updatedAt)) return { ok: false, error: 'missing or invalid modification date' };
+    if (!U.isUuid(rec.cropId)) return { ok: false, error: 'invalid crop' };
+    const cycleId = rec.cycleId == null ? '' : rec.cycleId;
+    if (cycleId !== '' && !U.isUuid(cycleId)) return { ok: false, error: 'invalid production cycle' };
+    if (!Array.isArray(rec.items)) return { ok: false, error: 'invalid activity list' };
+    const c = cleanListItems(rec.items);
+    if (c.error) return { ok: false, error: c.error };
+    return { ok: true, record: { id: rec.id, cropId: rec.cropId, cycleId, items: c.items, createdAt: rec.createdAt, updatedAt: rec.updatedAt } };
+  });
+
   /** Photographs: the picture itself is checked by backup.js, which owns the file format. */
   V.registerSanitizer('photos', (rec) => {
     if (!U.isUuid(rec.id)) return { ok: false, error: 'missing or invalid id' };
@@ -1199,6 +1487,8 @@
     validate, loadAll, getAll, getRecord,
     create: createRecord, update: updateRecord, remove: deleteRecord, setArchived, deleteActivityType,
     startTask, completeTask, reopenTask, cancelTask, rescheduleTask, setFollowUpDone, taskState,
+    isRepeating, nextDueDate, repeatText, activityListFor, saveActivityList, resetActivityList, cleanListItems, starterFor, dailySummary, ymdInZone,
+    STARTER_LISTS, GENERAL_LIST, LIST_MAX_ITEMS, LIST_NAME_MAX,
     stageNames, addExampleStages,
     compressImage, addPhoto, listPhotos, photoCounts, setPhotoCaption, deletePhoto,
     activityTypeList, typeLabel,

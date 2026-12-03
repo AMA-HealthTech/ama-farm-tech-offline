@@ -1128,7 +1128,7 @@
           title: 'Delete "' + c.name + '" permanently?',
           message: [
             extra.length ? 'This also permanently deletes its ' + extra.join(' and ') + '.' : 'This production cycle has no planting batches or records.',
-            'Tasks, farm activities, irrigation, inspection, fertiliser and crop protection records are NOT deleted. They stay on your farm and are only unlinked from this cycle.',
+            'Scheduled activities, farm activity records, irrigation, inspection, fertiliser and crop protection records are NOT deleted. They stay on your farm and are only unlinked from this cycle.',
             'This cannot be undone. If you only want to hide it, choose Archive instead.',
             'Tip: make a backup first.',
           ],

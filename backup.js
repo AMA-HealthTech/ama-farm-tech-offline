@@ -46,14 +46,14 @@
   const MIN_PASSWORD = 8;
   // Every store that goes into a backup file. The Phase 2 stores are optional when reading,
   // so a backup made by version 1.0.0 (farms and fields only) can still be restored.
-  const PHASE3_STORES = ['workers', 'activityTypes', 'stages', 'tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'photos'];
+  const PHASE3_STORES = ['workers', 'activityTypes', 'stages', 'tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'photos', 'activityLists'];
   const STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES, ['settings', 'backups']);
   const OPTIONAL_STORES = ['crops', 'varieties', 'cycles', 'batches', 'plantings', 'settings', 'backups'].concat(PHASE3_STORES);
   // Records that are counted in previews and replaced by a "Replace everything" restore.
   const DATA_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES);
-  const LINKED = [['tasks', 'task'], ['operations', 'farm activity'], ['irrigations', 'irrigation record'], ['inspections', 'crop inspection'],
+  const LINKED = [['tasks', 'scheduled activity'], ['operations', 'farm activity'], ['irrigations', 'irrigation record'], ['inspections', 'crop inspection'],
     ['fertilisers', 'fertiliser record'], ['protections', 'crop protection record'], ['growth', 'growth observation']];
-  const PHOTO_OWNER_LABEL = { operations: 'farm activity', inspections: 'crop inspection', growth: 'growth observation', irrigations: 'irrigation record' };
+  const PHOTO_OWNER_LABEL = { operations: 'farm activity', inspections: 'crop inspection', growth: 'growth observation', irrigations: 'irrigation record', tasks: 'scheduled activity' };
 
   // Which record points at which other record (child store, field, parent store, optional).
   // A restore is blocked if it would leave a record pointing at something that does not exist.
@@ -68,7 +68,10 @@
     ['plantings', 'cycleId', 'cycles', false, 'planting record', 'crop cycle'],
     ['plantings', 'batchId', 'batches', true, 'planting record', 'planting batch'],
     ['stages', 'cropId', 'crops', false, 'growth stage', 'crop'],
-    ['tasks', 'workerId', 'workers', true, 'task', 'worker'],
+    ['tasks', 'workerId', 'workers', true, 'scheduled activity', 'worker'],
+    ['tasks', 'seriesId', 'tasks', true, 'completed activity', 'repeating activity'],
+    ['activityLists', 'cropId', 'crops', false, 'activity list', 'crop'],
+    ['activityLists', 'cycleId', 'cycles', true, 'activity list', 'crop cycle'],
   ];
   LINKED.forEach(([store, label]) => {
     RELATIONS.push([store, 'farmId', 'farms', false, label, 'farm'], [store, 'fieldId', 'fields', true, label, 'field'],

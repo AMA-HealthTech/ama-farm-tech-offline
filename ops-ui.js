@@ -55,7 +55,7 @@
   /* ================================================================== */
 
   const KM = {
-    tasks: { slug: 'task', plural: 'Tasks', noun: 'task', icon: 'task', add: 'Add task' },
+    tasks: { slug: 'task', plural: 'Activities', noun: 'activity', icon: 'task', add: 'Add activity' },
     operations: { slug: 'activity', plural: 'Farm activities', noun: 'farm activity', icon: 'work', add: 'Record activity' },
     irrigations: { slug: 'irrigation', plural: 'Irrigation', noun: 'irrigation record', icon: 'drop', add: 'Record irrigation' },
     inspections: { slug: 'inspection', plural: 'Crop inspections', noun: 'crop inspection', icon: 'scout', add: 'Record inspection' },
@@ -66,7 +66,7 @@
   const SLUG_KIND = {};
   Object.keys(KM).forEach((k) => { SLUG_KIND[KM[k].slug] = k; });
   const SLUGS = Object.keys(SLUG_KIND).join('|');
-  const PHOTO_KINDS = ['operations', 'irrigations', 'inspections', 'growth'];
+  const PHOTO_KINDS = ['operations', 'irrigations', 'inspections', 'growth', 'tasks'];
 
   /** Form layout: which fields go in which group. LINKS = farm, field, crop cycle (and crop). */
   const LAYOUT = {
@@ -151,7 +151,7 @@
   }
 
   function opsTabs(active) {
-    const items = [['overview', '#/ops', 'Overview'], ['tasks', '#/ops/tasks', 'Tasks'], ['history', '#/ops/history', 'History'], ['setup', '#/ops/setup', 'Setup']];
+    const items = [['overview', '#/ops', 'Overview'], ['tasks', '#/activities', 'Activities'], ['history', '#/ops/history', 'History'], ['setup', '#/ops/setup', 'Setup']];
     return h('div', { class: 'tabs tabs-4', role: 'tablist' }, items.map(([k, href, label]) =>
       h('a', { href, role: 'tab', 'aria-selected': String(k === active), class: 'tab' + (k === active ? ' active' : ''), text: label })));
   }
@@ -592,9 +592,13 @@
     const stamps = [['Added', UI.fmtDate(rec.createdAt, true)], ['Last changed', UI.fmtDate(rec.updatedAt, true)]];
     switch (kind) {
       case 'tasks':
-        return [['Status', stateChip(O.taskState(rec, d.today))], ['Priority', O.optionLabel('priority', rec.priority)], ['Due date', fmtYmd(rec.dueDate)],
-          ['Originally due', rec.originalDueDate && rec.originalDueDate !== rec.dueDate ? fmtYmd(rec.originalDueDate) + ' (moved ' + plural(rec.rescheduleCount, 'time') + ')' : ''],
-          ['Completed', rec.completedAt ? UI.fmtDate(rec.completedAt, true) : ''], ['Assigned to', rec.assigneeName || 'Me'], ['Description', pre(rec.description)]].concat(w, [['Notes', pre(rec.notes)]], stamps);
+        return [['Status', stateChip(O.taskState(rec, d.today))], ['Priority', O.optionLabel('priority', rec.priority)], ['Scheduled date', fmtYmd(rec.dueDate)],
+          ['Originally scheduled', rec.originalDueDate && rec.originalDueDate !== rec.dueDate ? fmtYmd(rec.originalDueDate) + ' (moved ' + plural(rec.rescheduleCount, 'time') + ')' : ''],
+          ['Repeats', rec.repeat ? O.repeatText(rec) : ''],
+          ['Other chosen dates', rec.repeat === 'custom' && rec.customDates && rec.customDates.length ? rec.customDates.map((x) => fmtYmd(x)).join(', ') : ''],
+          ['Completed', rec.completedAt ? UI.fmtDate(rec.completedAt, true) : ''],
+          ['Part of repeating activity', rec.seriesId && d.tasks.find((x) => x.id === rec.seriesId) ? anchor('#/ops/task/' + rec.seriesId, d.tasks.find((x) => x.id === rec.seriesId).title) : ''],
+          ['Assigned to', rec.assigneeName || 'Me'], ['Materials', pre(rec.materials)], ['Estimated cost', money(rec)], ['Description', pre(rec.description)]].concat(w, [['Notes', pre(rec.notes)]], stamps);
       case 'operations':
         return [['Activity', rec.name], ['Type', O.typeLabel(rec.typeKey, d.activityTypes)], ['Category', O.optionLabel('activityCategory', rec.category)], ['Date', fmtYmd(rec.date)], ['Time', timeRange(rec)],
           ['Description', pre(rec.description)]].concat(w, [['Area covered', areaOf(rec, 'area')],
@@ -655,7 +659,7 @@
     if (!rec) return notFoundView(meta.noun);
     const title = kind === 'tasks' ? rec.title : kind === 'operations' ? rec.name : kind === 'fertilisers' || kind === 'protections' ? rec.productName : cap(meta.noun) + ' · ' + fmtYmd(rec.date);
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(crumb(kind === 'tasks' ? '#/ops/tasks' : '#/ops/history/' + meta.slug, meta.plural));
+    wrap.appendChild(crumb(kind === 'tasks' ? '#/activities' : '#/ops/history/' + meta.slug, kind === 'tasks' ? 'Daily activities' : meta.plural));
     wrap.appendChild(pageHead(title, whereText(rec, d) || null));
     const topChips = [];
     if (kind === 'tasks') topChips.push(stateChip(O.taskState(rec, d.today)), prioChip(rec.priority));
@@ -676,23 +680,22 @@
       }
     }, ic));
     if (kind === 'tasks') {
-      if (rec.status === 'pending') act('Start', 'btn btn-secondary', async () => { await O.startTask(id); return 'Task started.'; }, 'chevron');
-      if (rec.status === 'pending' || rec.status === 'in_progress') act('Mark done', 'btn btn-primary', async () => { await O.completeTask(id); return 'Task completed.'; }, 'check');
-      if (rec.status === 'completed' || rec.status === 'cancelled') act('Reopen', 'btn btn-secondary', async () => { await O.reopenTask(id); return 'Task reopened.'; }, 'restore');
-      actions.appendChild(button('Reschedule', 'btn btn-secondary', async () => {
-        const date = await askDate('New due date', rec.dueDate);
-        if (!date) return;
-        try {
-          await O.rescheduleTask(id, date);
-          toast('Task moved to ' + fmtYmd(date) + '.');
-          UI.render();
-        } catch (e) { toast(e instanceof AMA.ValidationError ? Object.values(e.errors)[0] : friendlyError(e), 'error'); }
-      }, 'calendar'));
+      if (rec.status === 'pending' || rec.status === 'in_progress') {
+        actions.appendChild(button('Mark completed', 'btn btn-primary', async () => {
+          try { await AMA.dailyUi.completeActivity(rec, d.today); UI.render(); } catch (e) { toast(friendlyError(e), 'error'); }
+        }, 'check'));
+      }
+      if (rec.status === 'pending') act('Start', 'btn btn-secondary', async () => { await O.startTask(id); return 'Activity started.'; }, 'chevron');
+      if (rec.status === 'completed') act('Undo completion', 'btn btn-secondary', async () => { await O.reopenTask(id); return 'Completion undone.'; }, 'undo');
+      if (rec.status === 'cancelled') act('Reopen', 'btn btn-secondary', async () => { await O.reopenTask(id); return 'Activity reopened.'; }, 'restore');
+      if (rec.status !== 'completed') {
+        actions.appendChild(button('Reschedule', 'btn btn-secondary', async () => {
+          if (await AMA.dailyUi.rescheduleFlow(rec, d.today)) UI.render();
+        }, 'calendar'));
+      }
       if (rec.status !== 'cancelled' && rec.status !== 'completed') {
-        actions.appendChild(button('Cancel task', 'btn btn-secondary', async () => {
-          const ok = await confirmDialog({ title: 'Cancel this task?', message: 'It stays in your history as Cancelled. You can reopen it later.', confirmText: 'Cancel task', cancelText: 'Keep task' });
-          if (!ok) return;
-          try { await O.cancelTask(id); toast('Task cancelled.'); UI.render(); } catch (e) { toast(friendlyError(e), 'error'); }
+        actions.appendChild(button(O.isRepeating(rec) ? 'Stop repeating' : 'Cancel activity', 'btn btn-secondary', async () => {
+          if (await AMA.dailyUi.cancelFlow(rec)) UI.render();
         }, 'warn'));
       }
     }
@@ -723,13 +726,18 @@
       try {
         await O.remove(kind, id);
         toast(cap(meta.noun) + ' deleted.');
-        goto(kind === 'tasks' ? '#/ops/tasks' : '#/ops/history/' + meta.slug, true);
+        goto(kind === 'tasks' ? '#/activities' : '#/ops/history/' + meta.slug, true);
       } catch (e) { toast(friendlyError(e), 'error'); }
     }, 'trash'));
     wrap.appendChild(actions);
 
     if (kind === 'protections') wrap.appendChild(protectionBox(rec, d));
     wrap.appendChild(section('Details', meta.icon, kvList(detailRows(kind, rec, d))));
+    if (kind === 'tasks' && rec.repeat) {
+      const done = d.tasks.filter((x) => x.seriesId === rec.id && x.status === 'completed').sort((a, b) => (a.completedAt < b.completedAt ? 1 : -1));
+      wrap.appendChild(section('Completed so far (' + done.length + ')', 'check', done.length ? h('ul', { class: 'list' }, done.slice(0, 10).map((x) => itemRow('tasks', x, d)))
+        : h('p', { class: 'muted', text: 'Not completed yet. Each time you complete it, the completion is saved here and the next date is set.' })));
+    }
     if (PHOTO_KINDS.indexOf(kind) !== -1) wrap.appendChild(await photosSection(kind, rec));
     return wrap;
   }
@@ -771,7 +779,7 @@
     const li = itemRow('tasks', t, d);
     const done = button('Done', 'btn btn-primary btn-small', async () => {
       done.disabled = true;
-      try { await O.completeTask(t.id); toast('Task completed.'); UI.render(); } catch (e) { done.disabled = false; toast(friendlyError(e), 'error'); }
+      try { await O.completeTask(t.id, { today: d.today }); toast('Activity completed.'); UI.render(); } catch (e) { done.disabled = false; toast(friendlyError(e), 'error'); }
     }, 'check');
     li.appendChild(h('div', { class: 'row-quick' }, done));
     return li;
@@ -799,16 +807,16 @@
       wrap.appendChild(h('section', { class: 'card empty' },
         h('div', { class: 'empty-icon' }, icon('work')),
         h('h2', { class: 'card-title', text: 'No farm operations recorded yet' }),
-        h('p', { class: 'muted', text: 'Every number here is counted from the records you save on this phone. Start with a task, an activity or an inspection.' })));
+        h('p', { class: 'muted', text: 'Every number here is counted from the records you save on this phone. Start with a scheduled activity, a record of work done or an inspection.' })));
     }
 
     wrap.appendChild(h('section', { class: 'stats', 'aria-label': 'Operations totals' },
       UI.statCard('Activities this week', s.activitiesThisWeek, 'last 7 days', 'work'),
-      UI.statCard('Tasks due today', s.tasksDueToday.length, 'pending or in progress', 'task'),
-      UI.statCard('Overdue tasks', s.tasksOverdue.length, s.tasksOverdue.length ? 'need attention' : 'none', 'warn'),
+      UI.statCard('Activities due today', s.tasksDueToday.length, 'scheduled, not done yet', 'task'),
+      UI.statCard('Overdue activities', s.tasksOverdue.length, s.tasksOverdue.length ? 'need attention' : 'none', 'warn'),
       UI.statCard('Health alerts', s.alerts.length, 'inspections to follow up', 'scout')));
     wrap.appendChild(h('details', { class: 'details' }, h('summary', { text: 'How these numbers are counted' }),
-      h('p', { class: 'small muted', text: 'Activities this week counts saved farm activities dated in the last 7 days including today. Overdue means the due date has passed and the task is not completed or cancelled. A health alert is an inspection rated High or Critical, or with a follow-up date that has come, that you have not marked done. Archived records are left out. Nothing is estimated.' })));
+      h('p', { class: 'small muted', text: 'Activities this week counts saved farm activity records dated in the last 7 days including today. Overdue means the scheduled date has passed and the activity is not completed or cancelled. A health alert is an inspection rated High or Critical, or with a follow-up date that has come, that you have not marked done. Archived records are left out. Nothing is estimated.' })));
 
     if (s.alerts.length) {
       wrap.appendChild(section('Health alerts (' + s.alerts.length + ')', 'scout', h('ul', { class: 'list' }, s.alerts.slice(0, 6).map((x) => itemRow('inspections', x, d)))));
@@ -823,12 +831,12 @@
     const taskBlocks = [];
     if (s.tasksOverdue.length) taskBlocks.push(h('div', { class: 'section-title', text: 'Overdue' }), h('ul', { class: 'list' }, s.tasksOverdue.slice(0, 5).map((t) => taskRowQuick(t, d))));
     if (s.tasksDueToday.length) taskBlocks.push(h('div', { class: 'section-title', text: 'Due today' }), h('ul', { class: 'list' }, s.tasksDueToday.slice(0, 5).map((t) => taskRowQuick(t, d))));
-    if (!taskBlocks.length) taskBlocks.push(h('p', { class: 'muted', text: 'No tasks due today and none overdue.' }));
-    taskBlocks.push(link('#/ops/tasks', 'Open all tasks', 'btn btn-secondary btn-small', 'task'));
-    wrap.appendChild(section('Tasks', 'task', taskBlocks));
+    if (!taskBlocks.length) taskBlocks.push(h('p', { class: 'muted', text: 'No activities due today and none overdue.' }));
+    taskBlocks.push(link('#/activities', 'Open daily activities', 'btn btn-secondary btn-small', 'task'));
+    wrap.appendChild(section('Scheduled activities', 'task', taskBlocks));
 
     wrap.appendChild(section('Last irrigation', 'drop', s.lastIrrigation.length ? h('ul', { class: 'list' }, s.lastIrrigation.map((x) =>
-      row('#/crops/cycle/' + x.cycle.id, x.cycle.name, [x.summary.last ? 'Last irrigated ' + fmtYmd(x.summary.last) + ' (' + (x.summary.daysSinceLast === 0 ? 'today' : x.summary.daysSinceLast + ' days ago') + ')' : 'No irrigation recorded',
+      row('#/crops/cycle/' + x.cycle.id, x.cycle.name, [x.summary.last ? 'Last irrigated ' + fmtYmd(x.summary.last) + ' (' + (x.summary.daysSinceLast === 0 ? 'today' : (x.summary.daysSinceLast === 1 ? '1 day ago' : x.summary.daysSinceLast + ' days ago')) + ')' : 'No irrigation recorded',
         x.summary.avgGapDays !== null ? 'Average gap between recorded irrigations: ' + x.summary.avgGapDays + ' days' : ''], []))) : h('p', { class: 'muted', text: 'No active production cycles to show.' })));
 
     wrap.appendChild(section('Recent inspections', 'scout', [s.recentInspections.length ? h('ul', { class: 'list' }, s.recentInspections.map((x) => itemRow('inspections', x, d))) : h('p', { class: 'muted', text: 'No inspections recorded.' }),
@@ -837,35 +845,6 @@
     wrap.appendChild(section('Recent crop protection', 'flask', s.recentProtection.length ? h('ul', { class: 'list' }, s.recentProtection.map((x) => itemRow('protections', x, d))) : h('p', { class: 'muted', text: 'No crop protection recorded.' })));
     wrap.appendChild(section('Latest growth observation', 'growth', s.latestGrowth.length ? h('ul', { class: 'list' }, s.latestGrowth.slice(0, 6).map((x) => itemRow('growth', x, d))) : h('p', { class: 'muted', text: 'No growth observations recorded.' })));
     wrap.appendChild(link('#/ops/history', 'Search all history', 'btn btn-secondary', 'records'));
-    return wrap;
-  }
-
-  /* ================================================================== */
-  /* Tasks                                                               */
-  /* ================================================================== */
-
-  async function viewTasks() {
-    const d = await load();
-    const blocked = needBasics(d);
-    if (blocked) return blocked;
-    const s = O.summarise(d, {}, d.today);
-    const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(pageHead('Tasks', 'Work still to be done', link('#/ops/task/new', 'New task', 'btn btn-primary btn-small', 'plus')));
-    wrap.appendChild(opsTabs('tasks'));
-    wrap.appendChild(notice('info', '', 'Reminders show inside this app only. The app sends no notifications.'));
-    const block = (title, list, ic, quick) => section(title + ' (' + list.length + ')', ic, list.length ? h('ul', { class: 'list' }, list.map((t) => (quick ? taskRowQuick(t, d) : itemRow('tasks', t, d)))) : h('p', { class: 'muted', text: 'None.' }));
-    wrap.appendChild(block('Overdue', s.tasksOverdue, 'warn', true));
-    wrap.appendChild(block('Due today', s.tasksDueToday, 'task', true));
-    wrap.appendChild(block('Upcoming (next 7 days)', s.tasksUpcoming, 'calendar', true));
-    if (s.tasksLater.length) wrap.appendChild(block('Later', s.tasksLater, 'calendar', true));
-    const byCycle = Array.from(s.tasksByCycle.entries()).map(([cid, v]) => ({ c: d.m.cycles.get(cid), v })).filter((x) => x.c);
-    if (byCycle.length) {
-      wrap.appendChild(section('By production cycle', 'cycle', h('ul', { class: 'list' }, byCycle.map((x) =>
-        row('#/crops/cycle/' + x.c.id, x.c.name, [x.v.open + ' open · ' + x.v.overdue + ' overdue · ' + x.v.done + ' completed'], [])))));
-    }
-    wrap.appendChild(block('Completed', s.tasksCompleted.slice(0, 15), 'check', false));
-    const cancelled = d.tasks.filter((t) => t.status === 'cancelled' && !t.archivedAt);
-    if (cancelled.length) wrap.appendChild(block('Cancelled', cancelled.slice(0, 10), 'archive', false));
     return wrap;
   }
 
@@ -927,7 +906,7 @@
 
     const workerRow = (w) => row('#/ops/worker/' + w.id + '/edit', w.name, [[w.role, w.phone].filter(Boolean).join(' · '), (d.tasks.filter((t) => t.workerId === w.id).length) + ' tasks'], [w.archivedAt ? archivedChip() : null]);
     wrap.appendChild(section('Workers (' + d.workers.length + ')', 'task', [
-      h('p', { class: 'small muted', text: 'People you can assign tasks to. Leave a task as "Me" if you do it yourself.' }),
+      h('p', { class: 'small muted', text: 'People you can assign activities to. Leave an activity as "Me" if you do it yourself.' }),
       d.workers.length ? h('ul', { class: 'list' }, d.workers.slice().sort(byName).map(workerRow)) : h('p', { class: 'muted', text: 'No workers recorded.' }),
       link('#/ops/worker/new', 'Add worker', 'btn btn-primary btn-small', 'plus')]));
 
@@ -974,7 +953,7 @@
       }, rec.archivedAt ? 'restore' : 'archive'));
     }
     actions.appendChild(button('Delete', 'btn btn-danger-outline', async () => {
-      const msg = kind === 'workers' ? 'Tasks assigned to this worker keep the name as plain text.' : kind === 'activityTypes' ? 'A type used by activity records cannot be deleted. Archive it instead.' : 'Records that used this stage name keep it as text.';
+      const msg = kind === 'workers' ? 'Activities assigned to this worker keep the name as plain text.' : kind === 'activityTypes' ? 'A type used by activity records cannot be deleted. Archive it instead.' : 'Records that used this stage name keep it as text.';
       const ok = await confirmDialog({ title: 'Delete "' + e.label(rec) + '"?', message: [msg, 'This cannot be undone.'], confirmText: 'Delete', danger: true });
       if (!ok) return;
       try {
@@ -996,15 +975,13 @@
     const d = await load();
     if (!d.farms.length) return null;
     const s = O.summarise(d, {}, d.today);
-    const card = h('section', { class: 'card' }, h('div', { class: 'card-row' }, h('h2', { class: 'card-title' }, icon('work'), 'Farm operations')));
+    const card = h('section', { class: 'card' }, h('div', { class: 'card-row' }, h('h2', { class: 'card-title' }, icon('work'), 'Detailed farm records')));
     card.appendChild(kvList([
-      ['Activities this week', String(s.activitiesThisWeek)],
-      ['Tasks due today', String(s.tasksDueToday.length)],
-      ['Overdue tasks', String(s.tasksOverdue.length)],
+      ['Records this week', String(s.activitiesThisWeek)],
       ['Health alerts', String(s.alerts.length)],
     ]));
-    if (s.tasksOverdue.length || s.alerts.length) card.appendChild(notice('warn', 'Needs attention.', (s.tasksOverdue.length ? plural(s.tasksOverdue.length, 'overdue task') + '. ' : '') + (s.alerts.length ? plural(s.alerts.length, 'inspection') + ' to follow up.' : '')));
-    card.appendChild(link('#/ops', 'Open farm operations', 'btn btn-secondary', 'chevron'));
+    if (s.alerts.length) card.appendChild(notice('warn', 'Needs attention.', plural(s.alerts.length, 'crop health alert') + ' to follow up.'));
+    card.appendChild(link('#/ops', 'Open detailed farm records', 'btn btn-secondary', 'chevron'));
     return card;
   }
 
@@ -1021,10 +998,11 @@
       ['Farm activities', String(mine(d.operations).length)],
       ['Irrigation records', irr.length ? irr.length + ' · last ' + fmtYmd(sum.last) + (sum.avgGapDays !== null ? ' · average gap ' + sum.avgGapDays + ' days' : '') : '0'],
       ['Inspections', String(insp.length)], ['Fertiliser records', String(mine(d.fertilisers).length)], ['Crop protection records', String(mine(d.protections).length)],
-      ['Growth observations', String(growth.length)], ['Open tasks', String(tasks.length)],
+      ['Growth observations', String(growth.length)], ['Open activities', String(tasks.length)],
     ]), addButtons({ type: 'cycle', id: c.id })];
+    nodes.push(link('#/activities/list/cycle/' + c.id, 'Activity list for this cycle', 'btn btn-secondary btn-small', 'list'));
     if (restr.length) nodes.push(notice('warn', 'Harvest waiting period.', 'From the label interval you typed, harvest is not before ' + fmtYmd(restr[0].calc.earliestHarvest) + ' (' + restr[0].rec.productName + '). Check the label.'));
-    if (tasks.length) nodes.push(h('div', { class: 'section-title', text: 'Open tasks' }), h('ul', { class: 'list' }, tasks.slice(0, 5).map((t) => itemRow('tasks', t, d))));
+    if (tasks.length) nodes.push(h('div', { class: 'section-title', text: 'Open activities' }), h('ul', { class: 'list' }, tasks.slice(0, 5).map((t) => itemRow('tasks', t, d))));
     if (growth.length) {
       nodes.push(h('div', { class: 'section-title', text: 'Growth over time' }),
         h('ul', { class: 'list' }, growth.slice().reverse().slice(0, 8).map((g) => itemRow('growth', g, d))));
@@ -1056,7 +1034,7 @@
   ];
   const VIEWS = {
     opsOverview: viewOverview,
-    opsTasks: viewTasks,
+    opsTasks: () => { goto('#/activities', true); return h('div'); },
     opsHistory: (r) => viewHistory(r.match[1] ? r.match[1].toLowerCase() : ''),
     opsSetup: viewSetup,
     opsWorkerNew: () => viewSetupItem('workers', null, null),
@@ -1065,10 +1043,14 @@
     opsTypeEdit: (r) => viewSetupItem('activityTypes', r.match[1], null),
     opsStageNew: (r) => viewSetupItem('stages', null, { type: 'crop', id: r.match[1] }),
     opsStageEdit: (r) => viewSetupItem('stages', r.match[1], null),
-    opsNew: (r) => viewRecordForm(SLUG_KIND[r.match[1].toLowerCase()], null, r.match[2] ? { type: r.match[2].toLowerCase(), id: r.match[3] } : null),
+    opsNew: (r) => (SLUG_KIND[r.match[1].toLowerCase()] === 'tasks' && AMA.dailyUi
+      ? AMA.dailyUi.taskForm(null, r.match[2] ? { type: r.match[2].toLowerCase(), id: r.match[3] } : null)
+      : viewRecordForm(SLUG_KIND[r.match[1].toLowerCase()], null, r.match[2] ? { type: r.match[2].toLowerCase(), id: r.match[3] } : null)),
     opsDetail: (r) => viewDetail(SLUG_KIND[r.match[1].toLowerCase()], r.match[2]),
-    opsEdit: (r) => viewRecordForm(SLUG_KIND[r.match[1].toLowerCase()], r.match[2], null),
+    opsEdit: (r) => (SLUG_KIND[r.match[1].toLowerCase()] === 'tasks' && AMA.dailyUi
+      ? AMA.dailyUi.taskForm(r.match[2], null)
+      : viewRecordForm(SLUG_KIND[r.match[1].toLowerCase()], r.match[2], null)),
   };
   UI.addRoutes(ROUTES, VIEWS);
-  AMA.opsUi = { dashboardCard, cycleSection };
+  AMA.opsUi = { dashboardCard, cycleSection, askDate, photoPicker, addFiles };
 })(window);

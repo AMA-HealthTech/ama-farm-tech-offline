@@ -630,7 +630,7 @@
   }
 
   async function deleteCrop(id) {
-    return withTx([STORE.CROPS, STORE.VARIETIES, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS, STORE.STAGES].concat(db.LINKED_STORES), 'readwrite', async (s) => {
+    return withTx([STORE.CROPS, STORE.VARIETIES, STORE.CYCLES, STORE.ACTIVITIES, STORE.SETTINGS, STORE.STAGES, STORE.ACTIVITY_LISTS].concat(db.LINKED_STORES), 'readwrite', async (s) => {
       const crop = await r(s.crops.get(id));
       if (!crop) throw new AppError('notfound', 'This crop no longer exists.');
       const cycles = await r(s.cycles.index('cropId').count(id));
@@ -638,6 +638,8 @@
       let linkedRecords = 0;
       for (const n of db.LINKED_STORES) linkedRecords += await r(s[n].index('cropId').count(id));
       if (linkedRecords) throw inUse('crop', 'it is used by ' + linkedRecords + ' operations record' + (linkedRecords === 1 ? '' : 's') + ' (inspections, crop protection, growth, activities or tasks)');
+      const listKeys = await r(s.activityLists.index('cropId').getAllKeys(id));
+      await Promise.all(listKeys.map((k) => r(s.activityLists.delete(k))));
       const stageKeys = await r(s.stages.index('cropId').getAllKeys(id));
       await Promise.all(stageKeys.map((k) => r(s.stages.delete(k))));
       const varietyKeys = await r(s.varieties.index('cropId').getAllKeys(id));
@@ -665,7 +667,7 @@
   }
 
   async function deleteCycle(id) {
-    return withTx([STORE.CYCLES, STORE.BATCHES, STORE.PLANTINGS, STORE.ACTIVITIES, STORE.SETTINGS, STORE.PHOTOS].concat(db.LINKED_STORES), 'readwrite', async (s) => {
+    return withTx([STORE.CYCLES, STORE.BATCHES, STORE.PLANTINGS, STORE.ACTIVITIES, STORE.SETTINGS, STORE.PHOTOS, STORE.ACTIVITY_LISTS].concat(db.LINKED_STORES), 'readwrite', async (s) => {
       const cycle = await r(s.cycles.get(id));
       if (!cycle) throw new AppError('notfound', 'This production cycle no longer exists.');
       // Phase 3 records: growth observations belong to the cycle and go with it (with their photos).
@@ -687,6 +689,8 @@
           }
         }
       }
+      const ownListKeys = await r(s.activityLists.index('cycleId').getAllKeys(id));
+      await Promise.all(ownListKeys.map((k) => r(s.activityLists.delete(k))));
       const batchKeys = await r(s.batches.index('cycleId').getAllKeys(id));
       const plantingKeys = await r(s.plantings.index('cycleId').getAllKeys(id));
       await Promise.all(batchKeys.map((k) => r(s.batches.delete(k))));

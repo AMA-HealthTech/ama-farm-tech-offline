@@ -17,7 +17,7 @@
   AMA.BRAND = 'Ama Farms Ltd';
   // Displayed in the app and written into every backup file.
   // Keep in step with VERSION in service-worker.js whenever you publish a change.
-  AMA.APP_VERSION = '1.2.0';
+  AMA.APP_VERSION = '1.3.0';
 
   /* ------------------------------------------------------------------ */
   /* Errors                                                              */
@@ -446,11 +446,11 @@
 
   const ACTIVITY_TYPE_RE = /^[a-z][a-z_]{1,29}(\.[a-z_]{2,20})?$/;
   const ENTITY_TYPES = ['farm', 'field', 'crop', 'variety', 'cycle', 'batch', 'planting', 'backup', 'system',
-    'task', 'operation', 'irrigation', 'inspection', 'fertiliser', 'protection', 'growth_observation', 'worker', 'activity_type', 'growth_stage', 'photo'];
+    'task', 'operation', 'irrigation', 'inspection', 'fertiliser', 'protection', 'growth_observation', 'worker', 'activity_type', 'growth_stage', 'photo', 'activity_list'];
   const BACKUP_KINDS = ['export', 'restore', 'safety'];
   // Stores whose records are counted in the backup history and restore previews.
   const COUNTED_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities',
-    'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos'];
+    'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists'];
 
   // Sanitisers for stores added by other files (crops.js registers the Phase 2 ones).
   const extraSanitizers = {};
@@ -539,7 +539,7 @@
   /* ------------------------------------------------------------------ */
 
   const DB_NAME = 'ama-farmtech-offline';
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
   const STORE = Object.freeze({
     FARMS: 'farms',
     FIELDS: 'fields',
@@ -564,6 +564,8 @@
     GROWTH: 'growth',
     STAGES: 'stages',
     PHOTOS: 'photos',
+    // Added in database version 4 (Phase 3.1: daily activity lists)
+    ACTIVITY_LISTS: 'activityLists',
   });
   /** Phase 3 stores whose records point at a farm (and usually a field and a crop cycle). */
   const LINKED_STORES = Object.freeze(['tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth']);
@@ -689,6 +691,16 @@
       ensureIndex(photos, 'ownerId', 'ownerId');
       ensureIndex(photos, 'ownerType', 'ownerType');
       common(photos);
+    },
+
+    // Version 4 (Phase 3.1, simple daily activities): only ADDS one store (the activity list of each crop and production cycle).
+    // Tasks keep their store; new task fields are simply absent on old records and are read as "does not repeat".
+    function toVersion4(db, tx) {
+      const lists = ensureStore(db, tx, STORE.ACTIVITY_LISTS, { keyPath: 'id' });
+      ensureIndex(lists, 'cropId', 'cropId');
+      ensureIndex(lists, 'cycleId', 'cycleId');
+      ensureIndex(lists, 'createdAt', 'createdAt');
+      ensureIndex(lists, 'updatedAt', 'updatedAt');
     },
   ];
 
@@ -1060,6 +1072,7 @@
       growth: await r(s.growth.count()),
       stages: await r(s.stages.count()),
       photos: await r(s.photos.count()),
+      activityLists: await r(s.activityLists.count()),
     }));
   }
   /** One consistent read of every store (used by backup and restore). */
@@ -1119,7 +1132,7 @@
         r(s.farms.clear()), r(s.fields.clear()), r(s.activities.clear()), r(s.backups.clear()),
         r(s.crops.clear()), r(s.varieties.clear()), r(s.cycles.clear()), r(s.batches.clear()), r(s.plantings.clear()),
         r(s.tasks.clear()), r(s.workers.clear()), r(s.activityTypes.clear()), r(s.operations.clear()), r(s.irrigations.clear()),
-        r(s.inspections.clear()), r(s.fertilisers.clear()), r(s.protections.clear()), r(s.growth.clear()), r(s.stages.clear()), r(s.photos.clear()),
+        r(s.inspections.clear()), r(s.fertilisers.clear()), r(s.protections.clear()), r(s.growth.clear()), r(s.stages.clear()), r(s.photos.clear()), r(s.activityLists.clear()),
       ]);
       const keys = await r(s.settings.getAllKeys());
       await Promise.all(keys.filter((k) => k !== 'schemaVersion' && k !== 'dbCreatedAt').map((k) => r(s.settings.delete(k))));
