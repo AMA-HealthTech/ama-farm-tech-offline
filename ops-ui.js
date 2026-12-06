@@ -9,7 +9,7 @@
  * All text is placed with textContent (never innerHTML). Photographs are shown from
  * local blob: addresses created from pictures stored on this phone; no remote picture is ever loaded.
  *
- * Loads after crops-ui.js. Exposes AMA.opsUi.dashboardCard() (Home) and AMA.opsUi.cycleSection(cycle).
+ * Loads after crops-ui.js. Exposes AMA.opsUi.cycleSection(cycle) and the photo / date helpers used by the other screens.
  */
 (function (global) {
   'use strict';
@@ -659,7 +659,7 @@
     if (!rec) return notFoundView(meta.noun);
     const title = kind === 'tasks' ? rec.title : kind === 'operations' ? rec.name : kind === 'fertilisers' || kind === 'protections' ? rec.productName : cap(meta.noun) + ' · ' + fmtYmd(rec.date);
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(crumb(kind === 'tasks' ? '#/activities' : '#/ops/history/' + meta.slug, kind === 'tasks' ? 'Daily activities' : meta.plural));
+    wrap.appendChild(crumb(kind === 'tasks' ? '#/activities' : '#/ops/history/' + meta.slug, kind === 'tasks' ? 'Tasks & Activities' : meta.plural));
     wrap.appendChild(pageHead(title, whereText(rec, d) || null));
     const topChips = [];
     if (kind === 'tasks') topChips.push(stateChip(O.taskState(rec, d.today)), prioChip(rec.priority));
@@ -832,7 +832,7 @@
     if (s.tasksOverdue.length) taskBlocks.push(h('div', { class: 'section-title', text: 'Overdue' }), h('ul', { class: 'list' }, s.tasksOverdue.slice(0, 5).map((t) => taskRowQuick(t, d))));
     if (s.tasksDueToday.length) taskBlocks.push(h('div', { class: 'section-title', text: 'Due today' }), h('ul', { class: 'list' }, s.tasksDueToday.slice(0, 5).map((t) => taskRowQuick(t, d))));
     if (!taskBlocks.length) taskBlocks.push(h('p', { class: 'muted', text: 'No activities due today and none overdue.' }));
-    taskBlocks.push(link('#/activities', 'Open daily activities', 'btn btn-secondary btn-small', 'task'));
+    taskBlocks.push(link('#/activities', 'Open Tasks & Activities', 'btn btn-secondary btn-small', 'task'));
     wrap.appendChild(section('Scheduled activities', 'task', taskBlocks));
 
     wrap.appendChild(section('Last irrigation', 'drop', s.lastIrrigation.length ? h('ul', { class: 'list' }, s.lastIrrigation.map((x) =>
@@ -858,6 +858,7 @@
     wrap.appendChild(pageHead('History', 'Everything done and planned, newest first'));
     wrap.appendChild(opsTabs('history'));
     if (slug && SLUG_KIND[slug]) histFilters.kind = SLUG_KIND[slug];
+    else if (slug === 'plantings') histFilters.kind = 'plantings';
     const f = histFilters;
     const all = O.historyItems(d);
     const results = h('div', { 'aria-live': 'polite' });
@@ -971,20 +972,6 @@
   /* Hooks used by the Home screen and the cycle page                    */
   /* ================================================================== */
 
-  async function dashboardCard() {
-    const d = await load();
-    if (!d.farms.length) return null;
-    const s = O.summarise(d, {}, d.today);
-    const card = h('section', { class: 'card' }, h('div', { class: 'card-row' }, h('h2', { class: 'card-title' }, icon('work'), 'Detailed farm records')));
-    card.appendChild(kvList([
-      ['Records this week', String(s.activitiesThisWeek)],
-      ['Health alerts', String(s.alerts.length)],
-    ]));
-    if (s.alerts.length) card.appendChild(notice('warn', 'Needs attention.', plural(s.alerts.length, 'crop health alert') + ' to follow up.'));
-    card.appendChild(link('#/ops', 'Open detailed farm records', 'btn btn-secondary', 'chevron'));
-    return card;
-  }
-
   async function cycleSection(c) {
     const d = await load();
     const mine = (list) => list.filter((x) => x.cycleId === c.id && !x.archivedAt);
@@ -1018,19 +1005,19 @@
 
   const rx = (p) => new RegExp('^' + p + '$', 'i');
   const ROUTES = [
-    [rx('/ops/?'), 'crops', 'opsOverview'],
-    [rx('/ops/tasks/?'), 'crops', 'opsTasks'],
-    [rx('/ops/history(?:/(' + SLUGS + '))?/?'), 'crops', 'opsHistory'],
-    [rx('/ops/setup/?'), 'crops', 'opsSetup'],
-    [rx('/ops/worker/new/?'), 'crops', 'opsWorkerNew'],
-    [rx('/ops/worker/' + UUID + '/edit/?'), 'crops', 'opsWorkerEdit'],
-    [rx('/ops/type/new/?'), 'crops', 'opsTypeNew'],
-    [rx('/ops/type/' + UUID + '/edit/?'), 'crops', 'opsTypeEdit'],
-    [rx('/ops/stage/new/crop/' + UUID + '/?'), 'crops', 'opsStageNew'],
-    [rx('/ops/stage/' + UUID + '/edit/?'), 'crops', 'opsStageEdit'],
-    [rx('/ops/(' + SLUGS + ')/new(?:/(farm|field|cycle)/' + UUID + ')?/?'), 'crops', 'opsNew'],
-    [rx('/ops/(' + SLUGS + ')/' + UUID + '/?'), 'crops', 'opsDetail'],
-    [rx('/ops/(' + SLUGS + ')/' + UUID + '/edit/?'), 'crops', 'opsEdit'],
+    [rx('/ops/?'), 'ops', 'opsOverview'],
+    [rx('/ops/tasks/?'), 'ops', 'opsTasks'],
+    [rx('/ops/history(?:/(' + SLUGS + '|plantings))?/?'), 'ops', 'opsHistory'],
+    [rx('/ops/setup/?'), 'ops', 'opsSetup'],
+    [rx('/ops/worker/new/?'), 'ops', 'opsWorkerNew'],
+    [rx('/ops/worker/' + UUID + '/edit/?'), 'ops', 'opsWorkerEdit'],
+    [rx('/ops/type/new/?'), 'ops', 'opsTypeNew'],
+    [rx('/ops/type/' + UUID + '/edit/?'), 'ops', 'opsTypeEdit'],
+    [rx('/ops/stage/new/crop/' + UUID + '/?'), 'ops', 'opsStageNew'],
+    [rx('/ops/stage/' + UUID + '/edit/?'), 'ops', 'opsStageEdit'],
+    [rx('/ops/(' + SLUGS + ')/new(?:/(farm|field|cycle)/' + UUID + ')?/?'), 'ops', 'opsNew'],
+    [rx('/ops/(' + SLUGS + ')/' + UUID + '/?'), 'ops', 'opsDetail'],
+    [rx('/ops/(' + SLUGS + ')/' + UUID + '/edit/?'), 'ops', 'opsEdit'],
   ];
   const VIEWS = {
     opsOverview: viewOverview,
@@ -1052,5 +1039,5 @@
       : viewRecordForm(SLUG_KIND[r.match[1].toLowerCase()], r.match[2], null)),
   };
   UI.addRoutes(ROUTES, VIEWS);
-  AMA.opsUi = { dashboardCard, cycleSection, askDate, photoPicker, addFiles };
+  AMA.opsUi = { cycleSection, askDate, photoPicker, addFiles };
 })(window);

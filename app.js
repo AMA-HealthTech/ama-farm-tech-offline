@@ -541,7 +541,7 @@
 
   function backupStatus(s, counts) {
     const records = counts.farms + counts.fields + (counts.crops || 0) + (counts.varieties || 0) + (counts.cycles || 0) + (counts.batches || 0) + (counts.plantings || 0) +
-      ['tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos'].reduce((n, k) => n + (counts[k] || 0), 0);
+      ['tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists'].reduce((n, k) => n + (counts[k] || 0), 0);
     const last = s.lastBackupAt;
     const days = s.backupReminderDays || 7;
     if (!records) return { level: 'none', title: 'Nothing to back up yet.', text: 'Once you add a farm, back it up regularly.' };
@@ -572,6 +572,8 @@
     [/^\/settings(?:\/(install))?\/?$/, 'settings', 'settings'],
   ];
 
+  const MAIN_NAV = ['dashboard', 'farm', 'crops', 'harvests', 'finance', 'sales'];
+  const renderHooks = [];
   let currentRoute = null;
   let renderToken = 0;
 
@@ -594,8 +596,10 @@
     const route = parseRoute();
     const sameView = currentRoute && currentRoute.path === route.path;
     currentRoute = route;
-    document.querySelectorAll('.bottom-nav a').forEach((a) => {
-      const on = a.getAttribute('data-nav') === route.nav;
+    // The six permanent destinations are in the bottom bar. Every other page (Tasks, Records, Backup, Settings...) belongs to the More menu.
+    const navKey = MAIN_NAV.indexOf(route.nav) !== -1 ? route.nav : 'more';
+    document.querySelectorAll('.bottom-nav a, #more-btn').forEach((a) => {
+      const on = a.getAttribute('data-nav') === navKey;
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
@@ -620,6 +624,9 @@
       const target = $('#install');
       if (target) target.scrollIntoView();
     }
+    renderHooks.forEach((fn) => {
+      try { fn(route); } catch (e) { /* a hook must never break a page */ }
+    });
   }
 
   function errorView(e) {
@@ -659,100 +666,15 @@
           h('div', { class: 'small muted', text: fmtDate(a.createdAt, true) + ' · ' + fmtRelative(a.createdAt) })))));
   }
 
+  /**
+   * The Home dashboard lives in dashboard-ui.js, which replaces this view when it loads.
+   * This short page only shows if that file could not be loaded (for example a half-finished update).
+   */
   async function viewDashboard() {
-    const [farms, fields, counts, recent, st, info, offline] = await Promise.all([
-      db.listFarms(), db.listFields(), db.getCounts(), db.listActivities(5), db.getSettings(), storageInfo(), offlineStatus(),
-    ]);
-    settings = st;
-    const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(pageHead('Dashboard', 'Ama Farms Ltd'));
-
-    // Farm summary or empty state
-    if (!farms.length) {
-      wrap.appendChild(h('section', { class: 'card empty' },
-        h('div', { class: 'empty-icon' }, icon('farm')),
-        h('h2', { class: 'card-title', text: 'Welcome. Let\'s register your first farm.' }),
-        h('ol', { class: 'steps' },
-          h('li', null, h('strong', { text: 'Create a farm' }), ' with its name and location.'),
-          h('li', null, h('strong', { text: 'Add its fields' }), ' with their area and soil.'),
-          h('li', null, h('strong', { text: 'Make an encrypted backup' }), ' so your records are safe.')),
-        link('#/farm/new', 'Create first farm', 'btn btn-primary btn-block', 'plus')));
-    } else {
-      const main = farms.find((f) => f.id === st.primaryFarmId) || farms[0];
-      wrap.appendChild(h('section', { class: 'hero' },
-        h('div', { class: 'hero-label', text: farms.length > 1 ? 'Main farm' : 'Your farm' }),
-        h('div', { class: 'hero-name', text: main.name }),
-        locationLine(main) ? h('div', { class: 'hero-sub', text: locationLine(main) }) : null,
-        farms.length > 1 ? h('div', { class: 'hero-sub', text: '+ ' + plural(farms.length - 1, 'other farm') }) : null,
-        h('a', { class: 'hero-link', href: '#/farm/' + main.id }, 'Open farm ', icon('chevron'))));
-    }
-
-    // Counts
-    const totalSqm = units.sumSqm(fields.map((f) => f.areaSqm));
-    const hasArea = fields.length > 0;
-    wrap.appendChild(h('section', { class: 'stats', 'aria-label': 'Totals' },
-      statCard('Registered farms', farms.length, null, 'farm'),
-      statCard('Total fields', fields.length, null, 'field'),
-      statCard('Farm records', farms.length + fields.length, 'farms + fields', 'records'),
-      statCard('Field area', hasArea ? units.group(units.fromSqm(totalSqm, 'acres', 2)) + ' ac' : '—', hasArea ? units.group(units.fromSqm(totalSqm, 'hectares', 2)) + ' ha' : 'No fields yet', 'field')));
-
-    // Crop production summary (Phase 2). It must never be able to break the Phase 1 dashboard.
-    try {
-      if (AMA.cropsUi && AMA.cropsUi.dashboardCard) {
-        const cropCard = await AMA.cropsUi.dashboardCard();
-        if (cropCard) wrap.appendChild(cropCard);
-      }
-    } catch (e) { /* ignore: the Crops tab will show the real error if there is one */ }
-
-    // Farm operations summary (Phase 3). Same rule: it must never break the dashboard.
-    try {
-      if (AMA.opsUi && AMA.opsUi.dashboardCard) {
-        const opsCard = await AMA.opsUi.dashboardCard();
-        if (opsCard) wrap.appendChild(opsCard);
-      }
-    } catch (e) { /* ignore: the Operations screens will show the real error if there is one */ }
-
-    // Backup
-    const bs = backupStatus(st, counts);
-    const backupCard = h('section', { class: 'card' },
-      h('h2', { class: 'card-title' }, icon('backup'), 'Backup'),
-      kvList([['Last backup', st.lastBackupAt ? fmtDate(st.lastBackupAt, true) + ' (' + fmtRelative(st.lastBackupAt) + ')' : 'Never']]),
-      notice(bs.level === 'warn' ? 'warn' : bs.level === 'ok' ? 'ok' : 'info', bs.title, bs.text),
-      link('#/backup', bs.level === 'warn' ? 'Back up now' : 'Open backup', bs.level === 'warn' ? 'btn btn-primary' : 'btn btn-secondary', 'backup'));
-    wrap.appendChild(backupCard);
-
-    // Storage and connection
-    const pt = persistenceText(info);
-    const conn = navigator.onLine;
-    const offlineKind = offline.state === 'ok' ? 'ok' : offline.state === 'pending' ? 'info' : 'warn';
-    wrap.appendChild(h('section', { class: 'card' },
-      h('h2', { class: 'card-title' }, icon('database'), 'Storage and offline'),
-      kvList([
-        ['Connection', h('span', { class: 'chip ' + (conn ? 'chip-ok' : 'chip-warn'), text: conn ? 'Online' : 'Offline' })],
-        ['Local database', 'Ready · ' + plural(counts.farms, 'farm') + ', ' + plural(counts.fields, 'field') + ', ' + plural(counts.activities, 'activity entry', 'activity entries') +
-          (((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0)) ? ', ' + plural((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0), 'farm operations record') : '') +
-          (counts.photos ? ', ' + plural(counts.photos, 'photograph') : '')],
-        ['Storage protection', h('span', { class: 'chip ' + (pt.kind === 'ok' ? 'chip-ok' : 'chip-warn'), text: pt.title })],
-      ]),
-      usageBar(info),
-      notice(pt.kind, '', pt.text + ' Clearing Chrome\'s site data, uninstalling Chrome or losing the phone deletes your records, so keep backups.'),
-      notice(offlineKind, offline.state === 'ok' ? 'Offline ready.' : 'Offline files:', offline.text),
-      !info.persisted && info.supported
-        ? button('Ask Chrome to protect storage', 'btn btn-secondary', async () => {
-          const ok = await requestPersistence();
-          toast(ok ? 'Storage is now protected.' : 'Chrome did not grant protection. Installing the app and using it regularly can help.', ok ? null : 'error');
-          render();
-        }, 'lock')
-        : null));
-
-    const ic = installCard(true);
-    if (ic) wrap.appendChild(ic);
-
-    wrap.appendChild(h('section', { class: 'card' },
-      h('h2', { class: 'card-title', text: 'Recent activity' }),
-      activityList(recent),
-      counts.activities > 5 ? link('#/records/activity', 'See all activity', 'btn btn-secondary btn-small', 'chevron') : null));
-    return wrap;
+    return h('div', { class: 'stack' },
+      pageHead('Home', 'Ama Farms Ltd'),
+      notice('warn', 'The dashboard could not be loaded.', 'One of the app files is missing. Reload the app with internet on. Your records are safe. You can still use the menu at the bottom of the screen.'),
+      button('Reload the app', 'btn btn-primary', () => window.location.reload()));
   }
 
   /* ================================================================== */
@@ -1073,8 +995,22 @@
     settings = await db.getSettings();
     const farmName = new Map(farms.map((f) => [f.id, f.name]));
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(pageHead('Records', 'Search everything stored on this phone'));
-    wrap.appendChild(link('#/ops/history', 'Farm operations history (tasks, activities, irrigation, inspections…)', 'btn btn-secondary', 'records'));
+    wrap.appendChild(pageHead('Records & History', 'Search everything stored on this phone'));
+    const typeLink = (href, label, n) => h('a', { class: 'btn btn-secondary btn-small type-link', href }, h('span', { text: label }), n == null ? null : h('span', { class: 'type-count', text: String(n) }));
+    wrap.appendChild(h('section', { class: 'card', 'aria-label': 'Browse records by type' },
+      h('h2', { class: 'card-title' }, icon('records'), 'Browse by type'),
+      h('div', { class: 'type-grid' },
+        typeLink('#/activities/history', 'Scheduled activities', counts.tasks || 0),
+        typeLink('#/ops/history/activity', 'Farm activities', counts.operations || 0),
+        typeLink('#/crops/cycles', 'Crop production', counts.cycles || 0),
+        typeLink('#/ops/history/plantings', 'Planting records', counts.plantings || 0),
+        typeLink('#/ops/history/irrigation', 'Irrigation', counts.irrigations || 0),
+        typeLink('#/ops/history/inspection', 'Crop health', counts.inspections || 0),
+        typeLink('#/ops/history/fertiliser', 'Fertiliser', counts.fertilisers || 0),
+        typeLink('#/ops/history/protection', 'Crop protection', counts.protections || 0),
+        typeLink('#/ops/history/growth', 'Growth observations', counts.growth || 0),
+        typeLink('#/records/activity', 'App activity log', counts.activities || 0))));
+    wrap.appendChild(link('#/ops/history', 'Search all detailed farm records (every type together)', 'btn btn-secondary', 'records'));
     const tabs = h('div', { class: 'tabs', role: 'tablist' }, [
       ['farms', 'Farms (' + farms.length + ')'], ['fields', 'Fields (' + fields.length + ')'], ['activity', 'Activity (' + counts.activities + ')'],
     ].map(([key, label]) => h('a', { href: '#/records/' + key, role: 'tab', 'aria-selected': String(tab === key), class: 'tab' + (tab === key ? ' active' : ''), text: label })));
@@ -1228,19 +1164,19 @@
   const STORE_LABEL = {
     farms: 'Farms', fields: 'Fields', crops: 'Crops', varieties: 'Varieties', cycles: 'Crop cycles',
     batches: 'Planting batches', plantings: 'Planting records', activities: 'Activity log',
-    tasks: 'Tasks', workers: 'Workers', activityTypes: 'Own activity types', operations: 'Farm activities', irrigations: 'Irrigation records',
+    tasks: 'Scheduled activities', workers: 'Workers', activityTypes: 'Own activity types', operations: 'Farm activities', irrigations: 'Irrigation records',
     inspections: 'Crop inspections', fertilisers: 'Fertiliser records', protections: 'Crop protection records', growth: 'Growth observations',
-    stages: 'Growth stages', photos: 'Photographs',
+    stages: 'Growth stages', photos: 'Photographs', activityLists: 'Activity lists',
   };
   // Singular / plural names used in sentences about deleted or added records.
   const STORE_NOUN = {
     farms: ['farm', 'farms'], fields: ['field', 'fields'], crops: ['crop', 'crops'], varieties: ['variety', 'varieties'],
     cycles: ['crop cycle', 'crop cycles'], batches: ['planting batch', 'planting batches'], plantings: ['planting record', 'planting records'],
     activities: ['activity log entry', 'activity log entries'],
-    tasks: ['task', 'tasks'], workers: ['worker', 'workers'], activityTypes: ['own activity type', 'own activity types'], operations: ['farm activity', 'farm activities'],
+    tasks: ['scheduled activity', 'scheduled activities'], workers: ['worker', 'workers'], activityTypes: ['own activity type', 'own activity types'], operations: ['farm activity', 'farm activities'],
     irrigations: ['irrigation record', 'irrigation records'], inspections: ['crop inspection', 'crop inspections'], fertilisers: ['fertiliser record', 'fertiliser records'],
     protections: ['crop protection record', 'crop protection records'], growth: ['growth observation', 'growth observations'], stages: ['growth stage', 'growth stages'],
-    photos: ['photograph', 'photographs'],
+    photos: ['photograph', 'photographs'], activityLists: ['activity list', 'activity lists'],
   };
   const countNoun = (store, n) => n + ' ' + STORE_NOUN[store][n === 1 ? 0 : 1];
   function joinList(items) {
@@ -1401,7 +1337,7 @@
       }
 
       // Outcome
-      const keptParts = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos']
+      const keptParts = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists']
         .filter((k) => k === 'farms' || k === 'fields' || p.records[k].length)
         .map((k) => countNoun(k, p.records[k].length));
       const removedParts = DS.filter((k) => plan.detail[k].removed > 0).map((k) => countNoun(k, plan.detail[k].removed));
@@ -1538,6 +1474,15 @@
     wrap.appendChild(pageHead('Backup', 'Protect your records and move them between phones'));
     const bs = backupStatus(st, counts);
     wrap.appendChild(notice(bs.level === 'warn' ? 'warn' : bs.level === 'ok' ? 'ok' : 'info', bs.title, bs.text + (st.lastBackupAt ? ' Last backup: ' + fmtDate(st.lastBackupAt, true) + '.' : '')));
+    wrap.appendChild(h('section', { class: 'card', id: 'backup-info' },
+      h('h2', { class: 'card-title' }, icon('info'), 'Backup information'),
+      kvList([
+        ['Last backup', st.lastBackupAt ? fmtDate(st.lastBackupAt, true) + ' (' + fmtRelative(st.lastBackupAt) + ')' : 'Never'],
+        ['Reminder', 'After ' + plural(st.backupReminderDays || 7, 'day') + ' when records have changed'],
+        ['What is saved', 'Farms, fields, crops, cycles, scheduled activities, farm records, activity lists and all photographs'],
+        ['Protection', 'AES-256 encryption with your password. The password cannot be recovered.'],
+      ]),
+      link('#/settings', 'Change the reminder in Settings', 'btn btn-secondary btn-small', 'settings')));
     const history = h('section', { class: 'card' });
     const drawHistory = async () => {
       const list = await db.listBackups(8);
@@ -1571,10 +1516,10 @@
   /* ================================================================== */
 
   async function viewSettings() {
-    const [st, info, offline, schema, counts] = await Promise.all([db.getSettings(), storageInfo(), offlineStatus(), db.getSchemaInfo(), db.getCounts()]);
+    const [st, offline] = await Promise.all([db.getSettings(), offlineStatus()]);
     settings = st;
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(pageHead('Settings'));
+    wrap.appendChild(pageHead('Settings', 'Preferences and farm defaults'));
 
     // Defaults
     const C = {
@@ -1616,19 +1561,23 @@
     const instWrap = h('div', { id: 'install' }, inst);
     wrap.appendChild(instWrap);
 
-    // Storage
-    const pt = persistenceText(info);
-    wrap.appendChild(h('section', { class: 'card' },
-      h('h2', { class: 'card-title' }, icon('database'), 'Storage'),
-      kvList([['Storage protection', h('span', { class: 'chip ' + (pt.kind === 'ok' ? 'chip-ok' : 'chip-warn'), text: pt.title })]]),
-      usageBar(info),
-      notice(pt.kind, '', pt.text),
-      h('p', { class: 'small muted', text: 'Protection reduces the chance Chrome clears data when space is low. It does not protect against deleting site data, uninstalling Chrome, a damaged phone or a lost phone. Only backups kept outside the phone do.' }),
-      info.supported && !info.persisted ? button('Ask Chrome to protect storage', 'btn btn-secondary', async () => {
-        const ok = await requestPersistence();
-        toast(ok ? 'Storage is now protected.' : 'Chrome did not grant protection. Installing the app and using it regularly can help.', ok ? null : 'error');
-        render();
-      }, 'lock') : null));
+    // Units, dates and currency (these are fixed rules of the app, shown so they are easy to find)
+    wrap.appendChild(h('section', { class: 'card', id: 'units-dates' },
+      h('h2', { class: 'card-title' }, icon('field'), 'Units, dates and currency'),
+      kvList([
+        ['Land area', 'Acres, hectares or quarter-acres. You choose the unit on each field or crop cycle; the app converts exactly.'],
+        ['Currency', st.defaultCurrency + ' (change it in Defaults above)'],
+        ['Dates and time', 'Day, month, year in the ' + st.defaultTimezone + ' time zone (change it in Defaults above)'],
+      ])));
+
+    // Other places
+    wrap.appendChild(h('section', { class: 'card', id: 'settings-links' },
+      h('h2', { class: 'card-title', text: 'Related pages' }),
+      h('div', { class: 'quick-grid' },
+        link('#/storage', 'Storage Management', 'btn btn-secondary btn-small', 'database'),
+        link('#/backup', 'Backup & Restore', 'btn btn-secondary btn-small', 'backup'),
+        link('#/about', 'About AMA FarmTech', 'btn btn-secondary btn-small', 'info'),
+        link('#/archived', 'Archived Records', 'btn btn-secondary btn-small', 'records'))));
 
     // Offline and updates
     const upd = h('p', { class: 'small muted', 'aria-live': 'polite' });
@@ -1644,19 +1593,6 @@
         const ok = await checkForUpdate(true);
         upd.textContent = ok ? 'Check finished. If a new version exists, a banner will appear at the top.' : 'Could not check for updates right now.';
       }, 'download'), upd));
-
-    // About
-    wrap.appendChild(h('section', { class: 'card' },
-      h('h2', { class: 'card-title', text: 'About' }),
-      kvList([
-        ['App', AMA.APP_NAME], ['Brand', AMA.BRAND], ['Version', AMA.APP_VERSION],
-        ['Database', schema.name + ' (version ' + schema.version + ')'],
-        ['Stored records', plural(counts.farms, 'farm') + ', ' + plural(counts.fields, 'field') + ', ' + plural(counts.crops || 0, 'crop') + ', ' + plural(counts.cycles || 0, 'crop cycle') + ', ' + plural(counts.activities, 'activity entry', 'activity entries') +
-          (((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0)) ? ', ' + plural(((counts.operations || 0) + (counts.tasks || 0) + (counts.irrigations || 0) + (counts.inspections || 0) + (counts.fertilisers || 0) + (counts.protections || 0) + (counts.growth || 0)), 'farm operations record') : '') +
-          (counts.photos ? ', ' + plural(counts.photos, 'photograph') : '')],
-        ['Secure connection', window.isSecureContext ? 'Yes (https)' : 'No - offline use and encryption need https'],
-      ]),
-      h('p', { class: 'small muted', text: 'All records stay on this phone. The app has no account, no cloud database and sends no farm data anywhere.' })));
 
     // Danger zone
     wrap.appendChild(h('section', { class: 'card card-danger' },
@@ -1703,6 +1639,9 @@
     $, h, icon, ICONS, uid, plural, fmtDate, fmtRelative, fmtBytes, areaText, locationLine,
     toast, confirmDialog, emptyState, notice, pageHead, link, button, kvList, friendlyError,
     formControl, applyErrors, datalist, statCard, notFoundView, goto,
+    // used by dashboard-ui.js (Home, More menu, Storage Management)
+    storageInfo, persistenceText, usageBar, requestPersistence, offlineStatus, backupStatus, installCard, checkForUpdate, activityList,
+    onRender(fn) { renderHooks.push(fn); },
     render: () => render(),
     getSettings: () => settings,
     refreshSettings: async () => {
@@ -1754,7 +1693,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       checkForUpdate();
-      if (currentRoute && currentRoute.name === 'dashboard') render();
+      if (currentRoute && (currentRoute.name === 'dashboard' || currentRoute.name === 'activities')) render();
     });
     await render();
     registerServiceWorker();

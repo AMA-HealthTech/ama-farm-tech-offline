@@ -15,7 +15,7 @@
  */
 'use strict';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const CACHE_PREFIX = 'ama-farmtech-shell-';
 const CACHE_NAME = CACHE_PREFIX + VERSION;
 
@@ -31,6 +31,7 @@ const APP_SHELL = [
   'ops.js',
   'ops-ui.js',
   'daily-ui.js',
+  'dashboard-ui.js',
   'backup.js',
   'manifest.webmanifest',
   'icons/icon.svg',

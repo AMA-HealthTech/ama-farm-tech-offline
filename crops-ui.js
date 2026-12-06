@@ -8,8 +8,7 @@
  * data only through AMA.crops (crops.js). No network access. No external libraries.
  * All text is placed with textContent (never innerHTML).
  *
- * Loads after app.js. Exposes AMA.cropsUi.dashboardCard() and AMA.cropsUi.fieldSection(field)
- * for the Home screen and the field page.
+ * Loads after app.js. Exposes AMA.cropsUi.fieldSection(field) for the field page.
  */
 (function (global) {
   'use strict';
@@ -1422,30 +1421,6 @@
   /* Hooks into the Home screen and the field page                       */
   /* ================================================================== */
 
-  async function dashboardCard() {
-    const d = await load();
-    if (!d.farms.length) return null;
-    const sum = C.summarise(d, d.today);
-    const card = h('section', { class: 'card' }, h('h2', { class: 'card-title' }, icon('crops'), 'Crop production'));
-    if (!d.cycles.length) {
-      const ready = d.crops.length && d.fields.length;
-      card.appendChild(h('p', { class: 'muted', text: ready ? 'No production cycles yet. Plan the first one for a field.' : 'Record the crops you grow, then plan a production cycle for a field.' }));
-      card.appendChild(link(ready ? '#/crops/cycle/new' : '#/crops', ready ? 'Plan a production cycle' : 'Open crop production', 'btn btn-primary', 'crops'));
-      return card;
-    }
-    const next = sum.upcoming[0];
-    card.appendChild(kvList([
-      ['Active cycles', String(sum.activeCycles)],
-      ['Crops being cultivated', String(sum.cropsInProduction)],
-      ['Cultivated area', acres(sum.areaSqm, 2) + ' acres'],
-      ['Growing / harvesting', sum.growing.length + ' / ' + sum.harvesting.length],
-      ['Next planting', next ? next.cycle.name + ' · ' + fmtYmd(next.date) + (next.overdue ? ' (overdue)' : '') : 'None planned'],
-    ]));
-    if (d.problems.size) card.appendChild(notice('warn', 'Field area warning.', 'Some crops overlap and use more area than their field has. Open Crops to see which.'));
-    card.appendChild(link('#/crops', 'Open crop production', 'btn btn-secondary', 'chevron'));
-    return card;
-  }
-
   async function fieldSection(field) {
     const d = await load();
     const cycles = d.cycles.filter((c) => c.fieldId === field.id && !c.archivedAt && c.status !== 'cancelled')
@@ -1514,7 +1489,7 @@
 
   UI.addRoutes(ROUTES, VIEWS);
   AMA.cropsUi = {
-    dashboardCard, fieldSection,
+    fieldSection,
     // small building blocks shared with the Phase 3 screens (ops-ui.js)
     helpers: { formPage, section, row, chips, crumb, fmtYmd, group, fillSelect, pre, byName, num, showErrors, statusChip, archivedChip, anchor, cycleSub },
   };

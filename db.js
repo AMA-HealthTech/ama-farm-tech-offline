@@ -17,7 +17,7 @@
   AMA.BRAND = 'Ama Farms Ltd';
   // Displayed in the app and written into every backup file.
   // Keep in step with VERSION in service-worker.js whenever you publish a change.
-  AMA.APP_VERSION = '1.3.0';
+  AMA.APP_VERSION = '1.4.0';
 
   /* ------------------------------------------------------------------ */
   /* Errors                                                              */

@@ -4,11 +4,11 @@
  *
  * The everyday screens: today / upcoming / overdue activities with one-tap completion,
  * a three-question "Add activity" form, the activity list of each crop and production cycle,
- * and a simple chronological history. Home gets a small summary with the same cards.
+ * and a simple chronological history. It is reached from the More menu and from the Home dashboard.
  *
  * It uses the existing task records (store "tasks") through AMA.ops. Nothing is stored here.
  * All text is placed with textContent (never innerHTML). No network access. No external libraries.
- * Loads after ops-ui.js. Exposes AMA.dailyUi.homeCard() and the form / completion helpers used by ops-ui.js.
+ * Loads after ops-ui.js. Exposes the form / completion helpers used by ops-ui.js and the Home dashboard.
  */
 (function (global) {
   'use strict';
@@ -240,16 +240,16 @@
   /* ================================================================== */
 
   function needFarm() {
-    return h('div', { class: 'stack' }, pageHead('Daily activities'),
+    return h('div', { class: 'stack' }, pageHead('Tasks & Activities'),
       notice('warn', 'You need a farm first.', 'Activities belong to one of your farms.'), link('#/farm/new', 'Create a farm', 'btn btn-primary', 'plus'));
   }
 
-  async function viewDashboard() {
+  async function viewDashboard(section) {
     const d = await load();
     if (!d.farms.length) return needFarm();
     const s = O.dailySummary(d, d.today, d.settings.defaultTimezone);
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(pageHead('Daily activities', fmtYmd(d.today, { weekday: 'long', month: 'long' })));
+    wrap.appendChild(pageHead('Tasks & Activities', fmtYmd(d.today, { weekday: 'long', month: 'long' })));
     wrap.appendChild(addButton());
     wrap.appendChild(countTiles(s));
     if (s.overdue.length) {
@@ -281,8 +281,14 @@
         h('ul', { class: 'list' }, s.doneToday.map((t) => doneRow(t, d)))));
     }
     wrap.appendChild(h('div', { class: 'quick-grid' },
+      link('#/activities/history/open', 'All pending', 'btn btn-secondary btn-small', 'task'),
+      link('#/activities/history/completed', 'Completed', 'btn btn-secondary btn-small', 'check'),
       link('#/activities/history', 'Activity history', 'btn btn-secondary btn-small', 'records'),
       link('#/ops', 'Detailed farm records', 'btn btn-secondary btn-small', 'work')));
+    if (section) {
+      // the Home dashboard sent the person to one section: bring it into view once the page is on screen
+      window.setTimeout(() => { const el = document.getElementById('sec-' + section); if (el && location.hash.indexOf('/activities') !== -1) el.scrollIntoView(); }, 120);
+    }
     return wrap;
   }
 
@@ -293,34 +299,6 @@
         h('div', { class: 'small muted', text: [info.cropLine, info.placeLine].filter(Boolean).join(' · ') }),
         h('div', { class: 'chips' }, h('span', { class: 'chip ts-completed', text: 'Completed ' + UI.fmtDate(t.completedAt, true).split(', ').pop() }))),
       icon('chevron', 'row-chevron')));
-  }
-
-  /* ================================================================== */
-  /* Home card                                                           */
-  /* ================================================================== */
-
-  async function homeCard() {
-    const d = await load();
-    if (!d.farms.length) return null;
-    const s = O.dailySummary(d, d.today, d.settings.defaultTimezone);
-    const card = h('section', { class: 'card act-home', 'aria-label': 'Daily activities' },
-      h('div', { class: 'card-row' }, h('h2', { class: 'card-title' }, icon('task'), 'Daily activities')));
-    card.appendChild(addButton());
-    card.appendChild(countTiles(s));
-    const total = s.today.length + s.upcoming.length + s.overdue.length + s.doneToday.length;
-    if (s.overdue.length) {
-      card.appendChild(h('div', { class: 'section-title act-red', text: 'Overdue' }));
-      card.appendChild(cardList(s.overdue.slice(0, 3), d, 'overdue'));
-    }
-    if (s.today.length) {
-      card.appendChild(h('div', { class: 'section-title', text: 'Today' }));
-      card.appendChild(cardList(s.today.slice(0, 5), d, 'today'));
-    } else if (!s.overdue.length) {
-      card.appendChild(h('p', { class: 'muted', text: total ? 'Nothing is due today.' : 'No activities yet. Tap "+ Add activity" to schedule your first one.' }));
-    }
-    const more = s.today.length + s.overdue.length > 8 || s.upcoming.length > 0;
-    card.appendChild(link('#/activities', more ? 'See all activities' : 'Open daily activities', 'btn btn-secondary', 'chevron'));
-    return card;
   }
 
   /* ================================================================== */
@@ -499,7 +477,7 @@
 
     const backHref = existing ? '#/ops/task/' + id : '#/activities';
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(crumb(backHref, existing ? 'Back' : 'Daily activities'));
+    wrap.appendChild(crumb(backHref, existing ? 'Back' : 'Tasks & Activities'));
     wrap.appendChild(pageHead(existing ? 'Edit activity' : 'Add activity', existing ? null : 'Three quick answers. Everything else is optional.'));
     if (!existing && !d.cycles.length) wrap.appendChild(notice('info', '', 'You have no crop cycles yet, so this will be general farm work. To plan work for a crop, first add it under Crops > New cycle.'));
 
@@ -603,7 +581,7 @@
     }[info.source];
 
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(crumb(back, kind === 'cycle' ? 'Add activity' : 'Daily activities'));
+    wrap.appendChild(crumb(back, kind === 'cycle' ? 'Add activity' : 'Tasks & Activities'));
     wrap.appendChild(pageHead('Activity list', kind === 'cycle' ? cycle.name + ' · ' + crop.name : crop.name + ' template'));
     wrap.appendChild(notice('info', '', sourceText + ' These are names to choose from, not a compulsory schedule.'));
     wrap.appendChild(h('section', { class: 'card' }, box, err,
@@ -648,17 +626,19 @@
     const d = await load();
     const f = histFilters;
     const wrap = h('div', { class: 'stack' });
-    wrap.appendChild(crumb('#/activities', 'Daily activities'));
+    wrap.appendChild(crumb('#/activities', 'Tasks & Activities'));
     wrap.appendChild(pageHead('Activity history', 'Everything scheduled and completed'));
     const info = (t) => cardInfo(t, d);
     const statusOf = (t) => O.taskState(t, d.today) === 'pending' || O.taskState(t, d.today) === 'in_progress' ? 'pending' : O.taskState(t, d.today);
+    // 'open' = everything not done yet, overdue ones included (the "Pending" figure on the Home dashboard)
+    const isOpen = (t) => t.status === 'pending' || t.status === 'in_progress';
     const effective = (t) => (t.status === 'completed' && t.completedAt ? O.ymdInZone(t.completedAt, d.settings.defaultTimezone) : t.dueDate);
     let items = d.tasks.filter((t) => !t.archivedAt);
     const all = items.length;
     items = items.filter((t) => {
       const i = info(t);
       return (!f.cropId || (i.crop && i.crop.id === f.cropId)) && (!f.fieldId || (i.field && i.field.id === f.fieldId)) &&
-        (!f.status || statusOf(t) === f.status) && (!f.from || effective(t) >= f.from) && (!f.to || effective(t) <= f.to);
+        (!f.status || (f.status === 'open' ? isOpen(t) : statusOf(t) === f.status)) && (!f.from || effective(t) >= f.from) && (!f.to || effective(t) <= f.to);
     }).sort((a, b) => { const x = effective(a); const y = effective(b); return x < y ? 1 : x > y ? -1 : a.createdAt < b.createdAt ? 1 : -1; });
 
     const sel = (key, label, opts) => {
@@ -676,7 +656,7 @@
       h('div', { class: 'stack-tight' },
         sel('cropId', 'Crop', [['', 'All crops']].concat(d.crops.slice().sort(byName).map((c) => [c.id, c.name]))),
         sel('fieldId', 'Field', [['', 'All fields']].concat(d.fields.slice().sort(byName).map((x) => [x.id, x.name]))),
-        sel('status', 'Status', [['', 'Any status'], ['completed', 'Completed'], ['pending', 'Not done yet'], ['overdue', 'Overdue'], ['cancelled', 'Cancelled']]),
+        sel('status', 'Status', [['', 'Any status'], ['completed', 'Completed'], ['open', 'All pending (overdue included)'], ['pending', 'Not done yet (not overdue)'], ['overdue', 'Overdue'], ['cancelled', 'Cancelled']]),
         h('div', { class: 'grid-2' }, dt('from', 'From'), dt('to', 'To')),
         button('Clear filters', 'btn btn-secondary btn-small', () => { histFilters = {}; histLimit = 30; UI.render(); })));
     filterBox.addEventListener('toggle', () => { histOpen = filterBox.open; });
@@ -710,20 +690,25 @@
   /* ================================================================== */
 
   const rx = (p) => new RegExp('^' + p + '$', 'i');
+  const REDIRECT = (filters) => () => { histFilters = Object.assign({}, filters); histLimit = 30; histOpen = true; goto('#/activities/history', true); return h('div'); };
   UI.addRoutes([
-    [rx('/activities/?'), 'dashboard', 'dailyHome'],
-    [rx('/activities/new(?:/(farm|field|cycle)/' + UUID + ')?/?'), 'dashboard', 'dailyNew'],
-    [rx('/activities/history/?'), 'dashboard', 'dailyHistory'],
-    [rx('/activities/list/(cycle|crop)/' + UUID + '/?'), 'dashboard', 'dailyList'],
+    [rx('/activities/?'), 'activities', 'dailyHome'],
+    [rx('/activities/(today|upcoming|overdue)/?'), 'activities', 'dailySection'],
+    [rx('/activities/new(?:/(farm|field|cycle)/' + UUID + ')?/?'), 'activities', 'dailyNew'],
+    [rx('/activities/history/?'), 'activities', 'dailyHistory'],
+    [rx('/activities/history/(open|completed|overdue|cancelled)/?'), 'activities', 'dailyHistoryPreset'],
+    [rx('/activities/list/(cycle|crop)/' + UUID + '/?'), 'activities', 'dailyList'],
   ], {
-    dailyHome: viewDashboard,
+    dailyHome: () => viewDashboard(),
+    dailySection: (r) => viewDashboard(r.match[1].toLowerCase()),
     dailyNew: (r) => viewForm(null, r.match[1] ? { type: r.match[1].toLowerCase(), id: r.match[2] } : null),
     dailyHistory: viewHistory,
+    dailyHistoryPreset: (r) => REDIRECT({ status: r.match[1].toLowerCase() })(),
     dailyList: (r) => viewList(r.match[1].toLowerCase(), r.match[2]),
   });
 
   AMA.dailyUi = {
-    homeCard,
+    cardInfo,
     taskForm: (id, ctx) => viewForm(id, ctx),
     completeActivity,
     rescheduleFlow,

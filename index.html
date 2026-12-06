@@ -28,8 +28,14 @@
         <div class="brand-sub">Ama Farms Ltd <span id="app-version" class="brand-version"></span></div>
       </div>
     </div>
-    <div id="conn" class="conn conn-online" role="status" aria-label="Connection">
-      <span class="conn-dot" aria-hidden="true"></span><span id="conn-text">Online</span>
+    <div class="header-end">
+      <div id="conn" class="conn conn-online" role="status" aria-label="Connection">
+        <span class="conn-dot" aria-hidden="true"></span><span id="conn-text">Online</span>
+      </div>
+      <a id="more-btn" class="menu-btn" href="#/more" data-nav="more" aria-label="Open the More menu">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path id="more-icon" d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span id="more-badge" class="menu-badge" hidden></span>
+      </a>
     </div>
   </header>
 
@@ -53,17 +59,17 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21V8M12 8c-2-.5-3.5-2-3.5-4 2 .5 3.5 2 3.5 4zM12 8c2-.5 3.5-2 3.5-4-2 .5-3.5 2-3.5 4zM12 13c-2-.5-3.5-2-3.5-4M12 13c2-.5 3.5-2 3.5-4M12 18c-2-.5-3.5-2-3.5-4M12 18c2-.5 3.5-2 3.5-4"/></svg>
       <span>Crops</span>
     </a>
-    <a href="#/records" data-nav="records">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
-      <span>Records</span>
+    <a href="#/harvests" data-nav="harvests">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 10h17l-1.7 9.5H5.2zM8 10l2.5-5.5M16 10l-2.5-5.5M8 14.5h8"/></svg>
+      <span>Harvests</span>
     </a>
-    <a href="#/backup" data-nav="backup">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16v4H4zM5.5 11v8h13v-8M10 15h4"/></svg>
-      <span>Backup</span>
+    <a href="#/finance" data-nav="finance">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6.5 12h.01M17.5 12h.01"/></svg>
+      <span>Finance</span>
     </a>
-    <a href="#/settings" data-nav="settings">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg>
-      <span>Settings</span>
+    <a href="#/sales" data-nav="sales">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.5l2 11h10.5l2-8H6.5M9.5 19.5h.01M17 19.5h.01"/></svg>
+      <span>Sales</span>
     </a>
   </nav>
 
@@ -77,5 +83,6 @@
   <script src="crops-ui.js"></script>
   <script src="ops-ui.js"></script>
   <script src="daily-ui.js"></script>
+  <script src="dashboard-ui.js"></script>
 </body>
 </html>
