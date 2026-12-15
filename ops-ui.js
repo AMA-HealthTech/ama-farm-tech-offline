@@ -739,6 +739,13 @@
         : h('p', { class: 'muted', text: 'Not completed yet. Each time you complete it, the completion is saved here and the next date is set.' })));
     }
     if (PHOTO_KINDS.indexOf(kind) !== -1) wrap.appendChild(await photosSection(kind, rec));
+    // Phase 4: stock issued for this record (nothing is ever deducted automatically)
+    if (AMA.inventoryUi && AMA.inventoryUi.detailSection) {
+      try {
+        const stockCard = await AMA.inventoryUi.detailSection(kind, rec);
+        if (stockCard) wrap.appendChild(stockCard);
+      } catch (e) { /* the stock section is optional; the record itself still opens */ }
+    }
     return wrap;
   }
 
@@ -1039,5 +1046,5 @@
       : viewRecordForm(SLUG_KIND[r.match[1].toLowerCase()], r.match[2], null)),
   };
   UI.addRoutes(ROUTES, VIEWS);
-  AMA.opsUi = { cycleSection, askDate, photoPicker, addFiles };
+  AMA.opsUi = { cycleSection, askDate, photoPicker, addFiles, photosSection };
 })(window);

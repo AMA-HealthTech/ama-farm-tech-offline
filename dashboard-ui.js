@@ -39,6 +39,10 @@
   const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
 
   Object.assign(UI.ICONS, {
+    inventory: 'M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9',
+    cart: 'M3 4h2.5l2 11h10l2-8H7M9.5 19.5h.01M17 19.5h.01',
+    truck: 'M2 6h11v9H2zM13 9h4l3 3v3h-7zM6 18.5h.01M17 18.5h.01',
+    receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
     harvest: 'M3.5 10h17l-1.7 9.5H5.2zM8 10l2.5-5.5M16 10l-2.5-5.5M8 14.5h8',
     finance: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6.5 12h.01M17.5 12h.01',
     sales: 'M3 4h2.5l2 11h10.5l2-8H6.5M9.5 19.5h.01M17 19.5h.01',
@@ -104,6 +108,7 @@
     },
   };
   const providers = {};
+  const homeSections = [];
   let homePeriod = 'month';
 
   AMA.dashboard = {
@@ -119,6 +124,13 @@
       providers[key] = impl || {};
     },
     isAvailable: (key) => !!providers[key],
+    /**
+     * Adds a small section to Home, after Tasks & activities. fn(ctx) returns a DOM node, or null when there is nothing worth showing.
+     * Used by Phase 4 for low-stock and expiry alerts. A section that fails never breaks the page.
+     */
+    registerHomeSection(label, fn) {
+      homeSections.push({ label, fn });
+    },
   };
 
   /* ================================================================== */
@@ -388,6 +400,10 @@
       wrap.appendChild(await safely('My Farm', () => farmSection(d)));
       wrap.appendChild(await safely('Crops & production', () => cropsSection(d)));
       wrap.appendChild(await safely('Tasks & activities', () => tasksSection(d)));
+      for (const sec of homeSections) {
+        const node = await safely(sec.label, () => sec.fn(ctxOf(d)));
+        if (node) wrap.appendChild(node);
+      }
     }
     if (Object.keys(providers).length) wrap.appendChild(periodPicker(() => UI.render()));
     wrap.appendChild(await safely('Financial overview', () => moduleSection('finance', d)));
@@ -442,6 +458,9 @@
   const MORE_ITEMS = [
     { key: 'tasks', title: 'Tasks & Activities', desc: 'Today, upcoming, pending, overdue and completed', href: '#/activities', icon: 'task' },
     { key: 'records', title: 'Records & History', desc: 'Search every farm, crop and field record', href: '#/records', icon: 'records' },
+    { key: 'inventory', title: 'Inventory Management', desc: 'Stock, batches, low-stock and expiry alerts', href: '#/inventory', icon: 'inventory' },
+    { key: 'procurement', title: 'Procurement', desc: 'Purchase orders, deliveries and purchase history', href: '#/procurement', icon: 'cart' },
+    { key: 'suppliers', title: 'Suppliers', desc: 'Supplier details and what you owe them', href: '#/suppliers', icon: 'truck' },
     { key: 'backup', title: 'Backup & Restore', desc: 'Encrypted backup, restore and backup history', href: '#/backup', icon: 'backup' },
     { key: 'settings', title: 'Settings', desc: 'Farm defaults, currency, time zone, updates', href: '#/settings', icon: 'settings' },
     { key: 'storage', title: 'Storage Management', desc: 'Phone storage, database and data protection', href: '#/storage', icon: 'database' },
@@ -700,7 +719,7 @@
         h('h2', { class: 'card-title' }, icon(def.icon), title, naChip()),
         h('p', { class: 'muted', text: key === 'finance' ? 'Financial module not yet available. No figures are shown.' : def.page + ' is not available yet. No figures are shown.' })));
     });
-    wrap.appendChild(h('p', { class: 'small muted', text: 'Reports are shown on screen only. Exporting or printing reports is not available yet.' }));
+    wrap.appendChild(h('p', { class: 'small muted', text: 'Reports are shown on screen. Stock, purchase and expense reports can be saved as spreadsheet (CSV) files under Inventory, Reports and exports. Printing is not available yet.' }));
     return wrap;
   }
 

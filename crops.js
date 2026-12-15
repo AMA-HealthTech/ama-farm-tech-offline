@@ -670,6 +670,14 @@
     return withTx([STORE.CYCLES, STORE.BATCHES, STORE.PLANTINGS, STORE.ACTIVITIES, STORE.SETTINGS, STORE.PHOTOS, STORE.ACTIVITY_LISTS].concat(db.LINKED_STORES), 'readwrite', async (s) => {
       const cycle = await r(s.cycles.get(id));
       if (!cycle) throw new AppError('notfound', 'This production cycle no longer exists.');
+      // Phase 4 money and stock records are never detached from a cycle: its costs and the stock used on it must stay on the books.
+      const p4 = [['expenses', 'expense'], ['purchaseOrders', 'purchase order'], ['stockMoves', 'stock movement']];
+      const p4parts = [];
+      for (const pair of p4) {
+        const n = await r(s[pair[0]].index('cycleId').count(id));
+        if (n) p4parts.push(n + ' ' + pair[1] + (n === 1 ? '' : 's'));
+      }
+      if (p4parts.length) throw inUse('production cycle', 'it has ' + p4parts.join(' and ') + ' recorded against it (costs, purchases or stock used)');
       // Phase 3 records: growth observations belong to the cycle and go with it (with their photos).
       // Tasks, activities, irrigation, inspections, fertiliser and crop protection records are kept, just no longer linked to it.
       const tsU = U.now();

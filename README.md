@@ -1,7 +1,7 @@
 # AMA FarmTech Offline
 
 **Ama Farms Ltd — offline farm records for Android.**
-Phase 1: foundation and offline engine · Phase 2: crop production · Phase 3: farm operations and crop monitoring · Phase 3.1: simplified daily farm activities · **Version 1.4.0: Dashboard V2 and navigation redesign**.
+Phase 1: foundation and offline engine · Phase 2: crop production · Phase 3: farm operations and crop monitoring · Phase 3.1: simplified daily farm activities · Phase 3.2 (1.4.0): Dashboard V2 and navigation · **Version 1.5.0 — Phase 4: Inventory, Procurement and Expense Management**.
 
 An installable web app (PWA) that keeps your farm records **and photographs on your phone**, works with **no internet** after the first load, and moves records between phones with **password-encrypted backup files**. No account, no subscription, no cloud database. GitHub Pages only hosts the app's files.
 
@@ -12,7 +12,7 @@ An installable web app (PWA) that keeps your farm records **and photographs on y
 
 ## 1. What the app contains
 
-Version 1.4.0 changes **how you move around** and **what Home shows**. It does not change your data: no record, photograph or backup is converted, and the database is exactly the same as in 1.3.0.
+Version 1.5.0 adds a **store room** (inventory), **suppliers and purchases** (procurement) and **expenses with payments**. It is an extension: the six-button bottom bar, the farm, crop, activity and photo records, and the backup format are the same as in 1.4.0. The first time 1.5.0 opens on a phone, the database adds 11 new empty stores. **No existing record is changed or moved** (section 11 lists how this was checked).
 
 **Bottom bar: six buttons, always the same**
 
@@ -22,54 +22,55 @@ Version 1.4.0 changes **how you move around** and **what Home shows**. It does n
 | **My Farm** | Farms and fields |
 | **Crops** | Crop catalogue, varieties, production cycles, planting, calendar |
 | **Harvests** | *Not available yet* (a later phase). Shows expected harvest dates from your cycles, nothing else |
-| **Finance** | *Not available yet* (a later phase) |
+| **Finance** | **Live from 1.5.0:** expenses, payments and what you still owe (section 4.4). Income and net result are *not* shown |
 | **Sales** | *Not available yet* (a later phase) |
 
-**Menu button (top right of every screen) → More.** Nine items, in this order:
+**Menu button (top right of every screen) → More.** Twelve items, in this order. The three new ones are marked NEW.
 
 | # | Item | What it does |
 |---|---|---|
-| 1 | **Tasks & Activities** | Today, Upcoming, Pending, Overdue, add, complete, repeat, history, activity lists (section 6). Shows a red **overdue** count. |
+| 1 | **Tasks & Activities** | Today, Upcoming, Pending, Overdue, add, complete, repeat, history, activity lists. Shows a red **overdue** count. |
 | 2 | **Records & History** | Search and filter every record, and "Browse by type" shortcuts. |
-| 3 | **Backup & Restore** | Encrypted backup file, preview, merge or replace, backup history and status. |
-| 4 | **Settings** | Defaults, check for a new version, install help, erase all data. |
-| 5 | **Storage Management** | Phone storage used and left, whether Chrome protects it, what is stored, safe-keeping advice. |
-| 6 | **Archived Records** | Archived fields, crops, varieties, records and finished production cycles. Nothing is ever deleted by archiving. |
-| 7 | **Activity Templates** | The activity list of each crop, your own activity types, how repeating works. |
-| 8 | **Reports** | Farm activity and crop production summaries for This week / month / quarter / year / All time. On screen only. |
-| 9 | **About AMA FarmTech** | Version, what the app is, how your data is protected. |
+| 3 | **Inventory Management** NEW | Stock on hand, batches, receive, issue, adjust, transfer, movement history, alerts, storage places, reports (section 4.1). |
+| 4 | **Procurement** NEW | Quick purchases, purchase orders, receiving goods (also partly), purchase history (section 4.2). |
+| 5 | **Suppliers** NEW | Supplier details, their orders and what you owe them (section 4.2). |
+| 6 | **Backup & Restore** | Encrypted backup file, preview, merge or replace, backup history and status. |
+| 7 | **Settings** | Defaults, check for a new version, install help, erase all data. |
+| 8 | **Storage Management** | Phone storage used and left, whether Chrome protects it, what is stored, safe-keeping advice. |
+| 9 | **Archived Records** | Archived fields, crops, varieties, records and finished production cycles. |
+| 10 | **Activity Templates** | The activity list of each crop, your own activity types, how repeating works. |
+| 11 | **Reports** | Farm activity and crop production summaries. Stock, purchase and expense reports are under Inventory Management → Reports and exports (section 4.5). |
+| 12 | **About AMA FarmTech** | Version, what the app is, how your data is protected. |
 
-The menu button turns into an **X** while More is open (tap it again, or **Close**, to go back where you were). A **red number** on the button is the count of overdue activities; it disappears when nothing is overdue.
+The menu button turns into an **X** while More is open (tap it again, or **Close**, to go back where you were). A **red number** on the button is the count of overdue activities.
 
-Not in the app (later phases): inventory, finance, harvest records, sales, notifications and reminders.
+Not in the app (later phases): harvest records, sales and income, notifications and reminders, printing.
 
 ---
 
 ## 2. The Home dashboard
 
-Home is a summary that **links** to everything. It never stores anything; every number is worked out from the records already on the phone, each time you open it, and it refreshes after every change. Six sections, in this order. **Every section is a tap target.**
+Home is a summary that **links** to everything. It never stores anything; every number is worked out from the records already on the phone, each time you open it. **Every section is a tap target.**
 
 | # | Section | What it shows | Where it leads |
 |---|---|---|---|
-| A | **My Farm** | Farm name and location (or "N farms" with the main farm, up to 3 shown), number of farms, number of fields, total land in acres and hectares. | My Farm |
-| B | **Crops & production** | Active production cycles, crops being cultivated, cycles being harvested. Up to 4 active cycles: crop and variety, field, status, **growth stage** (only if you recorded one, with the date seen), planted or planned planting date, expected harvest date. A red note appears when a crop health check needs follow-up, an amber one when crops use more area than their field has. | Each cycle opens its own page; the card opens Crops |
-| C | **Tasks & activities** | Four tiles: **Today · Upcoming · Pending · Overdue** (red when above zero), a red "N overdue activities" bar, the **next 4 activities** (overdue first, then today, then upcoming) and **+ Add activity**. | Each tile opens that list; each activity opens its page |
-| D | **Financial overview** | *Not available yet.* No figure. | Finance |
-| E | **Harvest overview** | *Not available yet.* It lists the **expected harvest dates you typed on your cycles**, labelled as plans, with no quantity. | Harvests / the cycle |
-| F | **Sales overview** | *Not available yet.* No figure. | Sales |
+| A | **My Farm** | Farm name and location, number of farms and fields, total land. | My Farm |
+| B | **Crops & production** | Active cycles, crops being cultivated, growth stage (only if you recorded one), planting and expected harvest dates, crop health follow-ups. | Crops / each cycle |
+| C | **Tasks & activities** | Today · Upcoming · Pending · Overdue tiles, the next 4 activities, **+ Add activity**. | Tasks & Activities |
+| D | **Financial overview** | **Expenses incurred, Paid, Still owed** for the period you choose (This week / month / quarter / year / All time). **No income and no profit figure is ever shown**, because sales are not recorded in the app yet. On a phone with no expense or purchase at all it says so and shows no figures. | Finance |
+| E | **Inventory overview** NEW | Appears **after you add your first inventory item**. Four tiles: **Items · Low or out · Expiring soon · Expired**, then the three most urgent **red / amber alerts**. (The estimated stock value is on the Inventory screen.) | Inventory Management |
+| F | **Harvest overview** | *Not available yet.* Lists the expected harvest dates you typed on your cycles, labelled as plans. | Harvests |
+| G | **Sales overview** | *Not available yet.* No figure. | Sales |
 
-**What each number means (so you can check it yourself)**
+The period choice on Home applies to the Financial overview card. The Finance screen and the Reports screens have their own period choice. Dates use the farm time zone (Africa/Kampala), weeks run Monday to Sunday.
 
-* **Farms** — every registered farm. Farms cannot be archived in this app, so none are left out.
-* **Fields and land** — fields that are not archived. An archived field is not counted and Home says "1 archived field not counted".
-* **Active production cycles** — cycles that are not archived and not completed or cancelled. **Crops cultivated** counts crops whose cycle is already in preparation, nursery, planted, growing or harvesting; a cycle that is only *planned* does not count.
-* **Growth stage** — shown only from a growth observation you recorded; if there is none, no stage is shown (the app never guesses one).
-* **Today / Upcoming / Overdue** — open activities (pending or in progress) due today, later, or before today. **Pending** = every open activity, overdue ones included. A **completed** activity is never overdue and never pending; a **cancelled** activity is never pending. Dates use the farm time zone (Africa/Kampala).
-* **Finance, Harvest, Sales** — these modules do not exist yet, so no income, expense, profit, harvest quantity or sale is shown, and none is estimated. Costs you typed on activities, irrigation, fertiliser or seed records stay on those records; **they are not added up as expenses**. When Finance arrives, its result will be called *net operating result* (recorded income minus recorded expenses) and will never be called audited profit.
+**What each Phase 4 number means**
 
-**Backup and storage information** is no longer on Home. It lives in **More → Backup & Restore** (last backup, what is saved, protection) and **More → Storage Management**. The More menu shows an amber **Back up now** tag on Backup & Restore when a backup is due. Nothing was removed: the same backup and storage tools are there.
-
-**Periods (for the later modules).** Finance, Harvest and Sales will use one period choice: *This week* (Monday to Sunday), *This month* (the default), *This quarter*, *This year*, *All time*, with amounts in UGX. The choice appears on Home only once one of those modules exists (a selector with nothing to change would be decoration). **Reports** already uses the same periods for farm activity.
+* **Expenses incurred** — the cost of goods *received* (a purchase order's expense counts from the day goods arrive, not from the day you ordered) plus any other expense you record, dated on the date the cost arose.
+* **Paid** — the sum of payments **dated in the period**, whatever expense they belong to.
+* **Still owed** — what is unpaid *right now* across all expenses (it is not limited to the period, because a debt does not disappear at month end).
+* **Estimated stock value** — what the usable stock cost you (weighted average cost or the cost of each batch). It is an estimate at cost. It is not cash, not income and not a sale price. **Expired stock is shown separately and is not counted in usable stock.**
+* Stock you **issue** (use) is shown as "stock used" on its own. It is **never added to expenses**, because it was already counted as an expense when you bought it.
 
 ---
 
@@ -77,53 +78,52 @@ Home is a summary that **links** to everything. It never stores anything; every 
 
 ```
  Phone (Chrome)
- ┌──────────────────────────────────────────────────────────────────────────────────┐
- │ index.html ─ loads ─► db.js ► crops.js ► ops.js ► backup.js ► app.js             │
- │                       ► crops-ui.js ► ops-ui.js ► daily-ui.js ► dashboard-ui.js  │
- │                                                                                  │
- │ db.js            validation, exact unit maths, IndexedDB, transactions,          │
- │                  numbered migrations (v1 Phase 1, v2 Phase 2, v3 Phase 3,        │
- │                  v4 Phase 3.1) - unchanged in 1.4.0                              │
- │ crops.js / ops.js / backup.js   rules and backup - unchanged in 1.4.0            │
- │ app.js           shell, routing, bottom bar and menu button, Records, Backup,    │
- │                  Settings                                                        │
- │ crops-ui.js, ops-ui.js, daily-ui.js   Crops, detailed records, Tasks & Activities│
- │ dashboard-ui.js  NEW  Home, More menu, Storage, Archived, Templates, Reports,    │
- │                  About, Harvests / Finance / Sales pages, overdue badge,         │
- │                  plug-in point for future modules                                │
- │                                                                                  │
- │ IndexedDB   ◄── all records and photographs live here (on the phone)             │
- │ Cache       ◄── app files only (HTML, CSS, JS, icons)                            │
- │ service-worker.js  serves the app files from the cache (offline)                 │
- └──────────────────────────────────────────────────────────────────────────────────┘
+ ┌────────────────────────────────────────────────────────────────────────────────────┐
+ │ index.html ─ loads ─► db.js ► crops.js ► ops.js ► inventory.js ► procurement.js    │
+ │                       ► backup.js ► app.js ► crops-ui.js ► ops-ui.js ► daily-ui.js │
+ │                       ► dashboard-ui.js ► inventory-ui.js ► procurement-ui.js      │
+ │                                                                                    │
+ │ db.js            validation, exact unit maths, IndexedDB, transactions,            │
+ │                  numbered migrations (v1 … v4 earlier, v5 = Phase 4)               │
+ │ inventory.js     NEW  stock rules: items, batches, movements (ledger), alerts      │
+ │ procurement.js   NEW  suppliers, orders, receiving, expenses, payments, finance    │
+ │ inventory-ui.js, procurement-ui.js   NEW  every Phase 4 screen and form           │
+ │ crops.js / ops.js / backup.js / app.js / dashboard-ui.js / ops-ui.js  extended     │
+ │                                                                                    │
+ │ IndexedDB   ◄── all records and photographs live here (on the phone)               │
+ │ Cache       ◄── app files only (HTML, CSS, JS, icons)                              │
+ │ service-worker.js  serves the app files from the cache (offline)                   │
+ └────────────────────────────────────────────────────────────────────────────────────┘
         ▲ app files only (one-way, when online)
  GitHub Pages  (public, static hosting — never receives records or photos)
 ```
 
-**How 1.4.0 was added without disturbing Phases 1–3.1**
+**How Phase 4 was added without disturbing Phases 1–3.2**
 
-* **A refinement, not a rebuild.** One new file (`dashboard-ui.js`) plus edits to eight existing files. No libraries, no CDN, no web fonts, no outside connections.
-* **No database change.** Version 4 with 22 stores, the same as 1.3.0. No migration runs, no record is read or rewritten by the update. If you roll back, nothing is lost.
-* **Backup format 2 unchanged.** A 1.3.0 backup opens in 1.4.0, and a 1.4.0 backup opens in 1.3.0.
-* **Everything derived.** Home, the overdue badge and Reports are calculated from the stored records each time. Nothing is cached or stored, so they cannot go stale.
-* **Safe by construction.** Each Home section is built separately; if one fails, the rest still show, with a short message. If `dashboard-ui.js` itself is missing, a plain "could not be loaded" page with a Reload button appears instead of a blank screen.
-* **Ready for later phases.** A future Finance, Harvest or Sales module registers itself with `AMA.dashboard.registerModule('finance', { homeCard, view, reportCard })`, and gets the selected period and its exact dates. Until then the honest "not available yet" screens are shown. See section 13.
-* **Records never pass through the service worker.** It caches only the app's own 17 files.
+* **An extension, not a rebuild.** Four new files (`inventory.js`, `procurement.js`, `inventory-ui.js`, `procurement-ui.js`) and edits to ten existing ones. The plan I gave you before building said "two files"; I split the rules from the screens in each module, which gave four. No libraries, no CDN, no web fonts, no outside connections.
+* **Additive database change.** Version 4 → 5 adds 11 new stores (33 in all). The upgrade only *creates* stores; it never reads, rewrites or deletes a Phase 1–3 record. If a phone opens an older app version later, it refuses safely with "created by a newer version" rather than damage data.
+* **Backup format 2 unchanged.** The 11 new stores are *optional* parts of the same format. A 1.4.0 backup restores into 1.5.0, and 1.5.0 restores a 1.4.0-style backup without touching newer records (section 10).
+* **Phase 3 records stay separate.** A Phase 3 fertiliser, protection, activity or irrigation record is never changed by stock. You may *link* a stock issue to one of them, but only when you press **Issue stock** yourself (section 4.1).
+* **Records never pass through the service worker.** It caches only the app's own 21 files.
 
-### Files (17 app files; Settings shows "All 17 app files are stored")
+### Files (21 app files; Settings shows "All 21 app files are stored")
 
 ```
 ama-farmtech-offline/
 ├── index.html              page shell, header menu button, bottom bar (6 items), security policy
 ├── styles.css              forest-green mobile design
 ├── app.js                  shell, routing, Records, Backup, Settings, shared building blocks
-├── db.js                   database, validation, units, migrations (v4)
+├── db.js                   database, validation, units, migrations (v5)
 ├── crops.js                crop rules (Phase 2)
 ├── crops-ui.js             Crops screens (Phase 2)
 ├── ops.js                  operations and scheduled-activity rules and data
 ├── ops-ui.js               detailed farm records screens and forms
 ├── daily-ui.js             Tasks & Activities screens
-├── dashboard-ui.js         NEW  Home dashboard, More menu and its screens
+├── dashboard-ui.js         Home dashboard, More menu and its screens
+├── inventory.js            NEW  stock rules and ledger
+├── inventory-ui.js         NEW  inventory screens
+├── procurement.js          NEW  suppliers, orders, receiving, expenses, payments
+├── procurement-ui.js       NEW  procurement, suppliers, expenses, finance, report screens
 ├── backup.js               encrypted backup and restore (format 2)
 ├── service-worker.js       offline app files + safe updates
 ├── manifest.webmanifest    installation details
@@ -135,9 +135,9 @@ ama-farmtech-offline/
     └── icon-maskable-512.png
 ```
 
-### Database (IndexedDB `ama-farmtech-offline`, version 4, 22 stores) — unchanged
+### Database (IndexedDB `ama-farmtech-offline`, version 5, 33 stores)
 
-Phase 1 stores (`farms`, `fields`, `settings`, `activities`, `backups`), Phase 2 stores (`crops`, `varieties`, `cycles`, `batches`, `plantings`), Phase 3 stores (`workers`, `activityTypes`, `operations`, `irrigations`, `inspections`, `fertilisers`, `protections`, `growth`, `stages`, `photos`), `tasks` (scheduled activities) and `activityLists`. Every record has a UUID `id`, `createdAt`, `updatedAt`. Every save, edit and delete runs in **one transaction** together with its activity-log entry.
+The 22 earlier stores (Phase 1: `farms`, `fields`, `settings`, `activities`, `backups`; Phase 2: `crops`, `varieties`, `cycles`, `batches`, `plantings`; Phase 3: `workers`, `activityTypes`, `operations`, `irrigations`, `inspections`, `fertilisers`, `protections`, `growth`, `stages`, `photos`; `tasks`; `activityLists`) are unchanged. **Phase 4 adds 11:** `invOptions` (your custom lists), `invLocations` (storage places), `invItems`, `invLots` (batches), `stockMoves` (the stock ledger), `suppliers`, `purchaseOrders`, `poItems` (order lines), `receipts` (goods received), `expenses`, `expensePayments`. Every record has a UUID `id`, `createdAt`, `updatedAt`. Every save, edit and delete runs in **one transaction** together with its activity-log entry.
 
 ### Backup file format (`.amabackup`) — unchanged
 
@@ -154,7 +154,109 @@ Decrypted content: 4-byte length, the records as JSON (including a list of photo
 
 ---
 
-## 4. Phase 2 — the Crops module (unchanged)
+## 4. Phase 4 — Inventory, Procurement and Expense Management (new in 1.5.0)
+
+### 4.0 The idea in one picture
+
+Buying something involves **four different events**. The app keeps them apart, because they happen on different days and for different reasons:
+
+| Event | What it means | Where you see it |
+|---|---|---|
+| **1. Goods received** | The goods physically arrived. **Only this adds stock.** | Inventory (stock on hand), the order's *Goods received* tile |
+| **2. Expense incurred** | The cost of what arrived. One expense per purchase, updated in place when more arrives. | Expenses, Finance |
+| **3. Supplier balance (owed)** | Expense minus the payments made so far. | *Still owed* on the order, supplier and Finance |
+| **4. Payment** | Money actually paid, with its own date, method, reference and person. Can be in parts. | The expense's payment list |
+
+**A purchase order on its own changes nothing**: no stock, no expense. Stock appears only when you record **goods received**. The cost appears only for goods that were really received. Payments never change stock.
+
+### 4.1 Inventory Management (More → Inventory Management)
+
+**Items.** *Add inventory item*: name, **category** (15 ready-made: seeds and seedlings, fertilisers, organic manure and compost, insecticides, fungicides, herbicides, other crop protection, irrigation supplies, farm tools, equipment and machinery, fuel and lubricants, packaging, cleaning supplies, construction and maintenance materials, other farm supplies — or **add your own**), **unit** (kg, g, L, mL, bags, packets, bottles, pieces, metres, rolls, units — or your own), usual storage place, usual supplier, a **minimum stock level** for low-stock alerts, and **how cost is tracked** (see Valuation below). An item that has no stock history can be deleted; once it has any movement it can only be **archived** (hidden but kept).
+
+**Storage places and lists.** *Storage places and lists* lets you add places (store room, shed, cold room …) and your own categories, units, expense categories and departments. Custom list entries can be hidden but not deleted, so old records always still make sense.
+
+**Stock moves, and every one is recorded.** Each change in quantity is a **movement** with a date, a reason and who did it. Movements are never edited or deleted. A mistake is corrected by another movement.
+
+| Action | Use it for | Needs |
+|---|---|---|
+| **Receive stock** | Goods that arrived with no purchase order (a gift, a transfer in from another farm) | item, quantity, cost, optional batch and expiry, place |
+| **Opening stock** | Stock you already had when you started: fill in *Quantity on hand*, cost, date counted, batch, expiry and place on the **Add inventory item** form | the same details |
+| **Issue stock** | Using stock: spraying, planting, repairs … | item, quantity, date, what it was used for (farm, field, crop cycle, department) |
+| **Adjust or write off stock** | A count that was wrong, **damaged**, **expired** or **lost** stock | a **reason** and a **person** (always) |
+| **Move stock to another place** | Shed → store room | from, to, quantity |
+
+**Over-issue is refused.** You cannot take out more than is usable. The message appears beside the quantity box and nothing is saved.
+
+**Batches and expiry (first-expiring-first-out).** Stock is kept in batches (a batch or lot number, expiry date and cost). Issuing takes from the batch that **expires first**; you can choose a batch yourself (*Take from*). **Expired stock is never offered as usable.** It is shown separately in red, and a crop protection product that has expired says plainly: *Do not use. Dispose of it safely and record it as Expired.* Damaged and expired stock you record is removed from the usable quantity.
+
+**Alerts.** **Red (critical):** out of stock, or any expired stock. **Amber (warning):** at or below your minimum level, or stock that expires within **30 days**. They show on Home, on the Inventory screen and under *Low stock and alerts*.
+
+**Valuation.** Choose per item: **Average cost** (the weighted average of what you paid, updated each time you receive stock) or **Batch cost** (each batch keeps its own cost and is issued at that cost). The stock value shown is an **estimate at cost**. It is never income.
+
+**Link to Phase 3 records.** When you issue stock you can link the issue to a **fertiliser record, crop protection record, farm activity or irrigation record**, and to a farm, field and crop cycle. Opening one of those records shows *Stock used for this record*. **This only happens when you press Issue stock yourself.** The app **never** takes stock out for an old or new Phase 3 record automatically, and if you try to issue stock again for a record that already has a stock issue, it stops you unless you tick that you really mean it.
+
+**History.** *Stock movement history* is a searchable list (item, type, dates). The **Check my stock records** button re-adds all movements and compares them to the quantities shown; **Repair figures from the movements** fixes the saved totals if they ever differ (movements are the truth).
+
+### 4.2 Suppliers and Procurement
+
+**Suppliers (More → Suppliers).** Add, edit and **archive** (never delete, so history stays) suppliers with contact details. A supplier's page shows their orders and **what you still owe them**.
+
+**Two ways to record a purchase**
+
+* **Record purchase** (quick, for everyday buying at a shop): supplier (optional), the items, quantity and price, date, and what was **paid now**. One save records the order, the goods received, the stock, the expense **and** the payment together.
+* **New purchase order** (when you order and wait for delivery): choose the supplier, add the items, quantities and prices (with an optional discount per line). Save as **Draft**, send for **Pending approval**, mark **Approved**, then **Ordered**. A purchase order may be **Cancelled** (and a cancelled one can go back to Draft). **Partially received** and **Received** are set automatically when goods are received; you cannot type them.
+
+**Receiving goods (open the order → Receive goods).** For each line enter the **quantity received now**, price, optional batch, expiry and storage place. You can receive **in parts** (a partial delivery) and come back later; the order shows *Partially received* until everything has arrived. **You cannot receive more than was ordered.** Each delivery is saved as one receipt: its stock, the order's status and the expense update **together or not at all**. **Fill in everything still to come** fills every line with what has not arrived yet (useful for the last delivery).
+
+**Reverse this delivery.** A receipt entered by mistake can be reversed. The stock it added is removed and the expense is reduced. The reversal needs a **reason and a person**. It is **refused**, with a clear message, if some of that stock has already been issued or moved (record the difference as a stock adjustment instead) or if payments are recorded against the purchase (remove or reduce the payment first; a payment entered by mistake can be removed from the expense's payment list).
+
+**The order page shows five separate tiles**: Ordered · Goods received · Expense recorded · Paid · Still owed. They are never mixed up.
+
+**Procurement history** can be filtered by supplier, item, dates, status, farm and payment status.
+
+### 4.3 Expenses and payments (Finance → Expenses)
+
+**Quick expense** (for fuel, labour, a repair): amount, category (15 ready-made: seeds, fertilisers, crop protection, labour, land preparation, irrigation, fuel, transport, equipment, repairs, packaging, utilities, rent and land-related costs, administration, other — or your own), date, supplier (optional) and what was **paid now**. Three taps and a number is enough.
+
+**What does this cost belong to?** Choose *Whole farm*, *Department*, *Field*, *Crop cycle* or *General administration* (or leave it unallocated). The Finance screen then breaks costs down by category, farm, crop cycle, department and supplier.
+
+**Paid · Partly paid · Unpaid.** An expense has an **incurred date** (when the cost arose) and **separate payment records** (each with a payment date, method — cash, mobile money, bank transfer, cheque, other — reference and who paid). So you can buy on Monday and pay in two parts later. **Pay the full balance** fills in what is left. **You cannot pay more than is owed**: the message appears beside the amount.
+
+**One expense per purchase, never duplicated.** An expense created from a purchase order is linked to it permanently (the database itself refuses a second one). Editing an order or receiving more goods **updates that same expense in place**; it never creates another. You cannot delete such an expense by itself; you correct it through the order.
+
+### 4.4 Finance (bottom bar → Finance)
+
+The Finance screen shows, for the period you choose: **Expenses incurred**, **Payments made**, **Still owed to suppliers**, and the breakdowns above. **Income is shown as "not available"** and **no net result or profit is calculated**, because sales are not recorded in the app yet. When sales exist in a later phase, the result will be called *net operating result* (recorded income minus recorded expenses). **Stock used** (what you issued to crops) is shown on its own line for information and is **never added to expenses** (it was counted when you bought it).
+
+### 4.5 Reports and exports (Inventory Management → Reports and exports)
+
+On-screen summaries for a period you choose (This week … All time, or your own dates), each with **Save as CSV** (a spreadsheet file saved in Downloads that Excel, Google Sheets and phone spreadsheet apps open): **Current inventory · Stock movements · Procurement history · Expense list · Expenses by category / farm / crop cycle · Supplier purchases · Low stock · Expiring stock**. The Reports screen in the menu points here. **Printing and PDF are not available yet.** A CSV opened in a spreadsheet is a copy: change it and the app does not know.
+
+### 4.6 Safety rules built into the app
+
+| Rule | What it means for you |
+|---|---|
+| **Saved together or not at all** | A delivery, its stock, its expense and its payment are one transaction. If anything fails, **nothing** is saved and you see a message. No half-done purchase can exist. |
+| **Pressing twice is safe** | Every save carries a one-time key. A double tap, or sending the same save again, returns the first result and **processes nothing a second time**. (Tested by double-tapping and repeating.) |
+| **No negative stock** | Over-issue, over-adjust and over-transfer are refused. |
+| **Expired and damaged excluded** | Expired stock is not usable, not offered for issue, and not counted in usable quantity. |
+| **Every adjustment has a reason** | Write-offs, reversals and voids need a reason and a person. |
+| **Who, when, what** | Purchases, receipts, movements and payments store a timestamp, a reference (order, batch, receipt) and the person responsible. |
+| **Nothing silently deleted** | Items, suppliers and lists are archived/hidden. A production cycle that has expenses, purchases or stock issued against it cannot be deleted (archive it instead). |
+
+### 4.7 Example: buying fertiliser (try it)
+
+1. More → **Suppliers** → **Add supplier**: *Arua Agro Supplies*.
+2. More → **Inventory Management** → **Add inventory item**: *NPK 17-17-17*, category Fertilisers, unit *bags*, minimum stock 2.
+3. More → **Procurement** → **New purchase order**: supplier *Arua Agro Supplies*, item *NPK 17-17-17*, quantity 10, price 185,000 (UGX). Save it. **Stock is still 0 and no expense exists.**
+4. Open the order → set **Approved**, then **Ordered**.
+5. When 6 bags arrive: **Receive goods**, quantity 6, expiry date, place *Store room*, **Save**. Stock = 6, the order says *Partially received*, **Expense recorded** = 6 × 185,000, **Still owed** = the same.
+6. **Record payment**: 500,000, mobile money, a reference. *Paid* 500,000, *Still owed* 610,000.
+7. When the last 4 arrive: **Receive goods** again. Stock = 10, status *Received*, and the **same** expense grows to 1,850,000 (check **Expenses**: still one line).
+8. **Issue stock**: 2 bags, link to a **fertiliser record**. Stock = 8. Open the fertiliser record to see *Stock used for this record*.
+
+---
+## 5. Phase 2 — the Crops module (unchanged)
 
 Open **Crops** in the bottom menu. It has four tabs: **Overview · Cycles · Catalogue · Calendar**.
 
@@ -177,9 +279,9 @@ Nothing about it is built into the app. Enter it yourself:
 
 ---
 
-## 5. Phase 3 — Detailed farm records (still there)
+## 6. Phase 3 — Detailed farm records (still there)
 
-Open it from **More → Records & History → Browse by type**, or from a **cycle page**. Four tabs: **Overview · Activities · History · Setup** (the *Activities* tab opens the Tasks & Activities screen of section 6). Here you record **work that was done** with every detail, and monitoring:
+Open it from **More → Records & History → Browse by type**, or from a **cycle page**. Four tabs: **Overview · Activities · History · Setup** (the *Activities* tab opens the Tasks & Activities screen of section 7). Here you record **work that was done** with every detail, and monitoring:
 
 * **Activities (work done)**: 21 standard types plus your own; date, times, person, labour hours, materials, cost, area, notes, photographs.
 * **Irrigation** records of watering that actually happened (last date and average gap; the app never makes a watering schedule).
@@ -187,11 +289,11 @@ Open it from **More → Records & History → Browse by type**, or from a **cycl
 * **Fertiliser records** and the **crop protection register**: product, amounts, and the pre-harvest interval **you type from the label**; the earliest harvest date is a simple sum shown in a separate "CALCULATED BY THE APP" box. The app never supplies rates or intervals.
 * **Growth observations** with stages that you define per crop, **photographs**, **workers** and your own activity types.
 
-The scheduled "tasks" of Phase 3 are now your **activities** (section 6, **More → Tasks & Activities**). Deleting or archiving a production cycle keeps its history: scheduled activities, activity records, irrigation, inspection, fertiliser and protection records stay and are shown as no longer linked to a cycle.
+The scheduled "tasks" of Phase 3 are now your **activities** (section 7, **More → Tasks & Activities**). Deleting or archiving a production cycle keeps its history: scheduled activities, activity records, irrigation, inspection, fertiliser and protection records stay and are shown as no longer linked to a cycle.
 
 ---
 
-## 6. Phase 3.1 — Tasks & Activities (the simple everyday screen)
+## 7. Phase 3.1 — Tasks & Activities (the simple everyday screen)
 
 Open it from **More → Tasks & Activities**, from the **Tasks & activities** section on Home, or with the big **+ Add activity** button on Home. (Until 1.3.0 this screen was called *Daily activities*.)
 
@@ -239,9 +341,9 @@ Press **Save activity**. A **Repeat** choice sits under the date (default "Does 
 
 ---
 
-## 7. Updating your phone to version 1.4.0
+## 8. Updating your phone to version 1.5.0
 
-Your farms, fields, crops, cycles, activities, photographs and backups are **not touched**: the update changes only the app's screens. **Before you start, make a backup** (menu button → **Backup & Restore** → Create encrypted backup) and check the file is in Downloads.
+Your farms, fields, crops, cycles, activities, photographs and backups are **not touched**. The new version adds 11 empty stores to the database the first time it opens. **Before you start, make a backup** (menu button → **Backup & Restore** → Create encrypted backup) and check the file is in Downloads. Keep that backup outside the phone too: it is your way back if anything goes wrong.
 
 ### A. Put the new files on GitHub (from your phone)
 
@@ -249,48 +351,50 @@ Your farms, fields, crops, cycles, activities, photographs and backups are **not
 2. In Chrome open **your repository on GitHub** (`AMA-HealthTech/ama-farm-tech-offline`, or whatever yours is called). If a menu is missing, use Chrome's ⋮ → **Desktop site**.
 3. Tap **Add file → Upload files**.
 
-**If your phone is on version 1.3.0** (Settings shows v1.3.0), choose these **9 files** from the extracted folder:
+**If your phone is on version 1.4.0** (Settings shows v1.4.0), choose these **14 files** from the extracted folder (plus `README.md` if you want the new guide):
 
 | New (add) | Replaced (same name, uploading replaces the old one) |
 |---|---|
-| `dashboard-ui.js` | `app.js` |
-| | `crops-ui.js` |
-| | `daily-ui.js` |
+| `inventory.js` | `app.js` |
+| `inventory-ui.js` | `backup.js` |
+| `procurement.js` | `crops.js` |
+| `procurement-ui.js` | `dashboard-ui.js` |
 | | `db.js` |
 | | `index.html` |
 | | `ops-ui.js` |
+| | `ops.js` |
 | | `service-worker.js` |
 | | `styles.css` |
 
-**If you are not sure which version you have, or you are still on 1.2.0:** upload **all 14 files** that sit at the top level of the extracted folder (everything except the `icons` folder): `index.html styles.css app.js db.js crops.js crops-ui.js ops.js ops-ui.js daily-ui.js dashboard-ui.js backup.js manifest.webmanifest service-worker.js README.md`. Files that did not change are simply replaced by identical copies, so this is always safe. (From 1.2.0 the changed files are the 9 above plus `backup.js`, `crops.js` and `ops.js`, and `daily-ui.js` is new as well.)
+**Do not touch** `crops-ui.js`, `daily-ui.js`, `manifest.webmanifest` or the `icons` folder: they did not change.
 
-Also upload `README.md` if you want the new guide (it replaces the old one). **Do not touch** `manifest.webmanifest` or the `icons` folder: they did not change.
+**If you are not sure which version you have, or you are on something older than 1.4.0:** upload **all 18 files** that sit at the top level of the extracted folder (everything except the `icons` folder): `index.html styles.css app.js db.js crops.js crops-ui.js ops.js ops-ui.js daily-ui.js dashboard-ui.js inventory.js inventory-ui.js procurement.js procurement-ui.js backup.js manifest.webmanifest service-worker.js README.md`. Files that did not change are simply replaced by identical copies, so this is always safe.
 
 4. Wait until all files show as uploaded, then tap **Commit changes**.
 5. Wait 1–3 minutes. In the repository tap **Actions** and wait for the latest "pages build and deployment" to show a green tick.
-6. Check the top level of the repository now lists these 17 app files (plus README): `app.js backup.js crops-ui.js crops.js daily-ui.js dashboard-ui.js db.js icons/ index.html manifest.webmanifest ops-ui.js ops.js README.md service-worker.js styles.css`.
+6. Check the top level of the repository now lists these 21 app files (counting the 4 in `icons/`) plus README: `app.js backup.js crops-ui.js crops.js daily-ui.js dashboard-ui.js db.js icons/ index.html inventory-ui.js inventory.js manifest.webmanifest ops-ui.js ops.js procurement-ui.js procurement.js README.md service-worker.js styles.css`.
 
-> **Never upload a `.amabackup` file, photos or exported records to this repository.**
+> **Never upload a `.amabackup` file, photos or exported records (CSV files) to this repository.** Upload only the app files above.
 
 ### B. Update the installed app on your phone
 
 1. Open the installed app **with internet on**.
-2. Go to **Settings** and tap **Check for a new version**. (On 1.3.0, Settings is in the bottom bar. On 1.4.0 it is under the **menu button at the top right → Settings**.)
+2. Menu button (top right) → **Settings** → **Check for a new version**.
 3. A banner says **"A new version is ready"**. Tap **Update now**. The app reloads.
-4. You should now see **six buttons** at the bottom (Home, My Farm, Crops, Harvests, Finance, Sales) and a **menu button** at the top right. Open menu → **About AMA FarmTech** (or look under the app name at the top) to see **v1.4.0**. Your farms, fields, crops, cycles and earlier records should look exactly as before.
-5. Open menu → **Settings**. Wait until it says **"All 17 app files are stored on this phone"**.
+4. Open menu → **About AMA FarmTech**: it should say **v1.5.0**. The More menu now has **twelve items**, including **Inventory Management, Procurement and Suppliers**. Your farms, fields, crops, cycles and earlier records should look exactly as before.
+5. Open menu → **Settings**. Wait until it says **"All 21 app files are stored on this phone"**.
 6. If the banner does not appear: swipe the app away in recent apps, open it again with internet, wait 10 seconds and repeat step 2. If it still does not, check that all files were uploaded (step A6).
 
 The app never changes its files while you are typing: it only switches when you tap **Update now**.
 
 ---
 
-## 8. First-time install (new phone, nothing installed yet)
+## 9. First-time install (new phone, nothing installed yet)
 
 Use **Chrome** and a free GitHub account.
 
 1. Create a **public** repository named exactly `ama-farmtech-offline`. Leave "Add a README" unticked.
-2. **Uploading an existing file** → choose these **14 files** from the extracted folder: `index.html`, `styles.css`, `app.js`, `db.js`, `crops.js`, `crops-ui.js`, `ops.js`, `ops-ui.js`, `daily-ui.js`, `dashboard-ui.js`, `backup.js`, `manifest.webmanifest`, `service-worker.js`, `README.md` → **Commit changes**.
+2. **Uploading an existing file** → choose these **18 files** from the extracted folder: `index.html`, `styles.css`, `app.js`, `db.js`, `crops.js`, `crops-ui.js`, `ops.js`, `ops-ui.js`, `daily-ui.js`, `dashboard-ui.js`, `inventory.js`, `inventory-ui.js`, `procurement.js`, `procurement-ui.js`, `backup.js`, `manifest.webmanifest`, `service-worker.js`, `README.md` → **Commit changes**.
 3. GitHub's phone uploader cannot upload folders, so make the icons folder: **Add file → Create new file**, name `icons/icon.svg`, paste the icon text below, **Commit changes**.
 
 ```svg
@@ -305,119 +409,163 @@ Use **Chrome** and a free GitHub account.
 
 4. Open the new **icons** folder → **Add file → Upload files** → the three PNGs `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` → **Commit changes**.
 5. **Settings → Pages → Deploy from a branch → main, / (root) → Save.** Wait 1–3 minutes. The address is `https://YOUR-USERNAME.github.io/ama-farmtech-offline/`.
-6. Open it in Chrome, wait for it to load, open menu → **Settings** in the app: it should say **All 17 app files are stored on this phone**. Then Chrome's ⋮ → **Install app**.
+6. Open it in Chrome, wait for it to load, open menu → **Settings** in the app: it should say **All 21 app files are stored on this phone**. Then Chrome's ⋮ → **Install app**.
 
 ---
 
-## 9. Backups and moving to another phone
+## 10. Backups, restoring and moving to another phone
 
-**Make a backup:** Menu button → **Backup & Restore** → Create encrypted backup. Choose a password (8+ characters; four easy words is strong), repeat it, tick the box, tap the button. Chrome saves `AMA-FarmTech-backup-YYYYMMDD-HHMM.amabackup` in **Downloads**. Check it is there, and copy it somewhere outside the phone. The backup holds everything: farms, fields, crops, cycles, all scheduled activities (with repeat settings and completion history), activity lists, detailed farm records, **all photographs** and the activity log.
+**Make a backup:** Menu button → **Backup & Restore** → Create encrypted backup. Choose a password (8+ characters; four easy words is strong), repeat it, tick the box, tap the button. Chrome saves `AMA-FarmTech-backup-YYYYMMDD-HHMM.amabackup` in **Downloads**. Check it is there, and copy it somewhere outside the phone. The backup holds everything: farms, fields, crops, cycles, activities, activity lists, detailed farm records, **all photographs**, the activity log **and, from 1.5.0, inventory items, batches, the stock movement ledger, suppliers, purchase orders, receipts, expenses and payments**.
 
 > **The password cannot be recovered.** Lose it and nobody can open the backup.
 
 **Photographs make backups bigger.** A photo is typically a few hundred KB after shrinking, so a few hundred photos can reach 100 MB or more. The app refuses to create a file over 250 MB and tells you.
 
-**Restore:** Install the app, copy the file over, **Backup & Restore → Restore from backup**, choose the file, enter the password, **Open backup**. Read the preview (it counts every kind of record, including activity lists and photographs). Choose **Merge** (adds what is missing, deletes nothing; if the same record differs the phone's copy is kept) or **Replace everything** (lists exactly what will be deleted; needs a safety backup first and you must type `REPLACE`).
+### Restoring (Backup & Restore → Restore from backup)
+
+Choose the file, enter the password, **Open backup**. Nothing is saved yet: you first see a **preview** that counts every kind of record (including stock, purchases, expenses and payments) and says how many are new, the same, or different from what is on the phone.
+
+| Choice | What it does |
+|---|---|
+| **Merge** (the default) | Adds what is missing. **Deletes nothing.** If the same record exists in both and differs, the phone's copy is kept (you can choose to use the backup's copy instead; that first asks for a safety backup). |
+| **Replace everything** | Makes the phone equal to the backup. The screen lists exactly **what will be deleted**. It stays disabled until you save a **safety backup of this phone** (Step 1) and type `REPLACE` (Step 2). The safety backup is a normal encrypted file you can restore later to undo the replacement. There is no way to skip the safety backup. |
+
+**Older backups are safe.** A backup made by 1.4.0 or earlier does not contain stock, purchase or expense records. Restoring it by **Merge** keeps everything newer that is on the phone. If you choose **Replace** with such a backup, the screen says in red that it would **delete the N inventory, purchase and expense records** on the phone. Nothing is removed silently.
+
+**Checks after a restore.** The app rejects a file that would leave a record pointing at something missing (a stock movement for an item that is not there, an expense for a missing crop cycle, a picture that is not a picture) and imports nothing. After a restore it re-adds the stock movements and checks that quantities, purchases, expenses and payments agree, and tells you ("Stock and purchase records checked") or fixes saved totals from the movements, which are the truth. If two phones both recorded the delivery of the *same* purchase order, a merge would give it two expenses, so the app **blocks that merge with a clear message** instead of double-counting.
+
+**Moving to another phone:** install the app, copy the file over, restore it (a clean phone is the simple case: Merge restores everything).
 
 ---
 
-## 10. Testing
+## 11. Testing
 
 ### Run by me — automated, in headless Chrome on a Linux server
 
-These ran against a local web server that behaves like GitHub Pages (app in a sub-folder, file caching, HTTPS with a test certificate for the app tests, plain HTTP for the update tests), in a phone-sized window (393 × 851, and 320, 360, 412 and landscape 740 × 360 for layout). Records were entered through the app's own screens and forms. **They did not run on a real phone, a real camera or real GitHub Pages.** All results below are for the final 1.4.0 files.
+These ran against a local web server that behaves like GitHub Pages (app in a sub-folder, file caching, HTTPS with a test certificate for the app tests, plain HTTP for the update tests), in a phone-sized window (393 × 851, and 320, 360, 412 and landscape 740 × 360 for layout). Records were entered through the app's own screens and forms. **They did not run on a real phone, a real camera or real GitHub Pages.** All results below are for the final 1.5.0 files, in one run, one test file after another.
 
 | What | Result |
 |---|---|
 | **Phase 1 re-run** (units, offline engine, farm/field forms, backup, migration chain, update flow, layouts, settings, 1,000-field scale) — 122 checks | Passed (122/122) |
 | **Phase 2 re-run** (crops, varieties, cycles, statistics, allocation, close/reopen and offline, backup/restore, upgrade from the genuine v1.0.0, layout, shrinking a field) — 137 checks | Passed (137/137) |
 | **Phase 3 re-run** (detailed records, figures against independently known data, filters and search, encrypted backup and restore incl. hostile and damaged files, upgrade from the genuine v1.1.0, layout) — 211 checks | Passed (211/211) |
-| **Phase 3.1 re-run** — Tasks & Activities (add, lists, repeats, overdue, history) and the real update from the genuine v1.2.0 with data, now to 1.4.0 — 122 checks | Passed (122/122) |
-| **NEW 1.4.0 — navigation and Home** (52 checks): six-button bar (names, icons, ≥ 44 px targets, nothing clipped at 320/360/393/412 px, active highlight); menu button position and size; More opens and closes both ways and returns you to where you were; all nine items in order and each destination opens; Tasks only in More; overdue badge (hidden at 0, count, red, screen-reader text, falls when an activity is completed or cancelled, returns when reopened); Home figures for farms, fields, land, cycles, crops, dates, growth stage and task tiles **compared with numbers worked out separately from the stored records**; next-activities order; every one of Home's 19 links opens a real screen; archived fields and cycles not counted; cancelled/completed activities not pending/overdue; no invented crop stages; no finance or harvest figures and costs never totalled; Finance, Harvests, Sales pages; week/month/quarter/year ranges (incl. leap year and New Year); a future module can plug in and leaves nothing behind; Storage, Archived, Templates, Reports (against independent counts), About, Records, Backup, Settings; layout of 14 screens at four widths; offline with the server stopped; no outside web request; no JavaScript error | Passed (52/52) |
-| **NEW 1.4.0 — real update, offline, backup** (30 checks): the genuine v1.3.0 release with real data (farm, fields, crops, cycles, repeating activity, records, 7 photographs) → upload only the 8 changed files and the 1 new file → the old app keeps running until "Update now" → every record and photograph byte-identical, database still version 4 with the same 22 stores, no migration entry; new Home, badge and menu on the old data; Tasks figures identical before and after; use, close and reopen; encrypted backup read by independent code; restore into a clean phone (identical, same Home); a v1.3.0 backup restores and the old v1.3.0 app can read a 1.4.0 backup; **server stopped**: all nine menu screens, the three module pages, adding an activity and making a backup all work; a later 1.4.0 → 1.4.1 update keeps everything | Passed (30/30) |
+| **Phase 3.1 re-run** (Tasks & Activities, repeats, overdue, history; the real update from the genuine v1.2.0 with data) — 122 checks | Passed (122/122) |
+| **Version 1.4.0 navigation and Home** (six-button bar, More menu now with twelve items, Home figures against independent numbers, overdue badge, plug-in point for future modules, Reports, About, offline) — 52 checks | Passed (52/52) |
+| **Genuine v1.3.0 → v1.4.0 update test**, kept as history and run against the real v1.4.0 files — 30 checks | Passed (30/30) |
+| **NEW — Phase 4 rules** (`inventory.js` and `procurement.js` driven directly): stock ledger and balances, FEFO issue, expired and damaged stock excluded, over-issue refused, every adjustment needs a reason, **duplicate purchase processing (same request twice)**, **partial deliveries**, over-receipt refused, one expense per order across edits and deliveries, payments and over-payment, reversing a delivery, **failed transactions leave nothing behind**, valuation (average and batch), alerts, finance figures, audit and repair, cycle protection — 52 checks | Passed (52/52) |
+| **NEW — Phase 4 screens** (a person's taps on a 393 px phone): More menu (12 items), six-button bar unchanged, suppliers and items, quick expense (also at 320 px), payments, quick purchase and **double-tap**, a purchase order with **two partial deliveries giving one expense**, over-receipt, reversing a delivery, issue, **over-issue message**, **expired stock**, alert colours, adjustments with a reason, transfer, the Phase 3 link and the repeat-issue block, search and filters, Finance figures against the stored records, Home cards, Reports and **CSV downloads**, audit, cycle protection, Phase 1–3 records unchanged, no JavaScript error, no outside web request — 40 checks | Passed (40/40) |
+| **NEW — Phase 4 real update, offline** (the genuine v1.4.0 release with real data and 7 photographs → upload only the changed and new files → keeps running until "Update now" → database 4 → 5 adds 11 stores → every Phase 1–3 record and photograph identical → Phase 4 usable, close and reopen → backups → **server stopped**: every new screen, a quick expense, a stock issue, a purchase and a backup all work → a later 1.5.0 → 1.5.1 update keeps everything) — 24 checks | Passed (24/24) |
+| **NEW — Phase 4 backup and restore**: round trip; merge; **a 1.4.0-style backup restored onto a phone that has newer Phase 4 records keeps them**; Replace needs the safety backup (no way to skip it) and `REPLACE`, and the safety file holds every Phase 4 record; undo from the safety backup; tampering and wrong password; a purchase with two expenses blocks the restore; damaged stock figures repaired after restore; a photograph or record with no owner refused; repeating a restore changes nothing — 21 checks | Passed (21/21) |
+| **NEW — receipt photograph on an expense** (add, backup read by independent code, restore into a clean phone, deleted with its expense) — 6 checks | Passed (6/6) |
+| **NEW — screen sweep**: all 38 screens of the new version, at 393 px and 320 px: they open, nothing runs off the side, no JavaScript error (76 screen views; a keyword check flagged "Something you bought" on the quick purchase page, which is only the page's own subtitle) | No errors |
 
-Total: **674 automated checks, all passed** on the final files.
+Total: **817 automated checks passed** and none failed in the final run: 674 earlier checks (644 re-run on the 1.5.0 files, plus the 30-check v1.3.0 → v1.4.0 history test run against the real v1.4.0 files) and 143 new Phase 4 checks, plus the 76-view screen sweep.
 
-Problems found and fixed while testing 1.4.0: on 320–360 px phones the new menu button squeezed the app name so it was cut off (the Online/Offline word now shrinks to a small dot on narrow screens; offline shows a hollow amber ring); the "Tasks & activities" link on Home was 38 px high instead of 44 px; a few older tests expected the previous Home and bottom bar and were updated (their checks were kept, not weakened).
+**What changed in old tests, and what did not.** Old tests that hard-coded "version 1.4.0", "database 4", "22 stores", "17 files", "nine menu items", or that expected an empty Finance card, were updated to the 1.5.0 facts. Their checks were kept; none was removed or loosened. The nine old More items still open and highlight as before.
+
+**Problems found and fixed while testing Phase 4**
+
+* Error messages from the stock and payment rules did not appear beside the right box on the form (only as a pop-up). Now "not enough stock" shows beside the quantity and "more than is owed" beside the amount.
+* A large Home number ("200,000") wrapped onto two lines. Large amounts now shorten (1.59M).
+* A brand-new phone showed a row of "0 / 0 / 0" in the Financial overview. It now says nothing has been recorded until the first expense or purchase.
+* The restore screen still allowed ticking "Continue without a safety backup". Removed: a safety backup is always required before Replace.
+* Smaller: wrong icon name on one button, and some legacy tests that expected the 1.4.0 screens.
 
 ### Still needs your phone (not tested by me)
-1. **Updating your real, installed app** through GitHub (section 7), including the "A new version is ready" banner and the new bottom bar appearing.
-2. **How the new bottom bar and menu feel under your thumb**: six buttons on your screen size, the menu button and its red number, scrolling Home with real data, sunlight.
-3. **Real photographs**: taking pictures with the Android camera and picking from the gallery; large phone photos.
-4. **Real Airplane mode**, closing and reopening the app.
-5. **Large data**: months of activities, a few hundred photos, a 100–250 MB backup on a phone with limited memory.
+1. **Updating your real, installed app** through GitHub (section 8), including the "A new version is ready" banner and the 12-item More menu appearing.
+2. **How the new screens feel under your thumb**: the purchase and expense forms, the quantity boxes, the red/amber alerts in sunlight, long lists with real data.
+3. **Real photographs** of receipts: the Android camera and gallery.
+4. **Real Airplane mode**, closing and reopening the app, and a real **CSV file opened in your spreadsheet app**.
+5. **Large data**: a year of purchases and stock movements, many photographs, a 100–250 MB backup on a phone with limited memory.
 6. **Moving a backup between two real phones.**
 7. Real GitHub Pages timing and caching on your account.
 
 ### Your phone checklist
-- [ ] Made a backup before updating; the file is in Downloads.
-- [ ] Uploaded the files (section 7A) and the GitHub Actions run has a green tick.
+- [ ] Made a backup before updating; the file is in Downloads and copied off the phone.
+- [ ] Uploaded the 14 files (section 8A) and the GitHub Actions run has a green tick.
 - [ ] Opened the app with internet, **Settings → Check for a new version → Update now**.
-- [ ] Six buttons at the bottom: Home, My Farm, Crops, Harvests, Finance, Sales. Menu button at the top right.
-- [ ] Menu → **Settings** says "All 17 app files are stored on this phone".
-- [ ] Home: My Farm shows the right number of farms, fields and land; Crops & production lists your cycles; Tasks & activities shows Today / Upcoming / Pending / Overdue that match your activities.
-- [ ] The red number on the menu button equals the Overdue tile. Complete or cancel an overdue activity: the number drops.
-- [ ] Finance, Harvest and Sales say **Not available yet** and show no money or quantities.
-- [ ] Menu opens all nine items; **Close** (or the X) returns you to the screen you were on.
-- [ ] Old records, photographs and activities are all still there.
-- [ ] Airplane mode on; closed the app completely; reopened: everything is there, including the menu screens.
+- [ ] About says **v1.5.0**; Settings says "All 21 app files are stored on this phone".
+- [ ] The More menu has 12 items; the six bottom buttons are unchanged.
+- [ ] All your farms, fields, crops, cycles, activities and photographs are still there.
+- [ ] Try section 4.7: add a supplier, an item, an order, receive part of it, record a payment, receive the rest. Stock, expense and *Still owed* each change when and only when they should, and **Expenses shows one line** for the order.
+- [ ] Issue stock and see the *Stock used* line on a fertiliser record.
+- [ ] Enter an item with an expiry date in the past: it is red and cannot be issued.
+- [ ] **Reports and exports → Save as CSV** puts a file in Downloads and opens in a spreadsheet.
+- [ ] Airplane mode on; closed the app completely; reopened: everything is there and you can record an expense and issue stock.
 - [ ] Airplane mode off; made a backup; checked the file.
 
 ---
 
-## 11. Known limitations
+## 12. Known limitations
+
+**Phase 4 (stock, purchases, expenses)**
+
+* **Payments only after the first delivery.** On a purchase order, a payment can be recorded once goods have been received (so a payment always has an expense to belong to). **A deposit paid before delivery cannot be recorded yet.** Record it as a payment when the first goods arrive.
+* **No extra charges on orders.** Delivery or handling charges are not a separate line on a purchase order. Add them as a separate expense (category Transport), or include them in the item price.
+* **Order lines must be existing inventory items.** Add the item first (it takes a few seconds), then order it.
+* **The expiry warning is fixed at 30 days.** Minimum stock levels are per item.
+* **Custom lists can be hidden, not deleted** (so old records still make sense).
+* **A production cycle that has expenses, purchases or stock issued against it cannot be deleted.** Archive it instead.
+* **Merging two phones that both received the same purchase order is blocked** with a clear message (it would double-count the expense). Restore into one phone, or use Replace.
+* **Adjust-in without a storage place creates an unplaced batch.** Move it to a place afterwards.
+* **The Home Inventory card appears only after the first item exists.** The Financial overview card on a brand-new phone shows no figures until something is recorded.
+* **Stock is never taken from or added to Phase 3 records automatically**, by design. Stock issue links are made only when you press Issue stock. Costs typed on Phase 3 records (seed cost, activity cost) are not added to expenses.
+* **Reports are on-screen summaries plus CSV files.** No printing or PDF. CSV files are copies.
+* **No income, no profit.** Sales, harvest quantities and income are not part of the app yet. Finance shows costs, payments and what you owe only. Stock value is an estimate at cost.
+* **Receipts, delivery notes and invoices are references only.** You type the invoice or delivery reference; photographs of paperwork are not attached to purchases yet.
+* **One currency per phone** (set in Settings, default UGX). Amounts are not converted.
+
+**Earlier phases (still true)**
 
 * **Chrome can delete the data.** Clearing Chrome's site data, uninstalling Chrome, resetting or losing the phone deletes the records and photos. Only backups kept outside the phone protect you.
 * **Records and photographs on the phone are not encrypted by the app.** Only backup files are. Use a screen lock.
 * **Lost backup password = lost backup.** There is no reset.
-* **No notifications, no reminders.** Overdue activities show only inside the app when you open it (a red number on the menu button, red tile and list). The app does not tell you when to water, spray or fertilise, and the activity lists are suggestions, not a farming schedule.
-* **Missed repeats are skipped, not recorded.** If a daily, weekly or every-N-days activity is not done for several days it shows once as overdue; completing it records one completion and moves on to the next date after today. The missed dates do not appear in the history.
-* **Stopping a repeating activity** cancels all its future dates. **Only the most recent completion** of a repeating activity can be undone, and undo is not possible after it has been stopped.
-* **Starter lists are only for tomato, cabbage and maize** (and a short general list for every other crop). Other crops may need different work; edit the list for your crop.
-* **Old tasks do not repeat** and keep their old details; only activities you create or edit after updating can repeat.
-* **Overdue and "today" use the farm time zone (Africa/Kampala)**, so a phone set to another time zone still agrees with the farm.
+* **No notifications, no reminders.** Overdue activities, low stock and expiring stock show only inside the app when you open it. The app does not tell you when to water, spray or fertilise, and the activity lists are suggestions, not a farming schedule.
+* **Missed repeats are skipped, not recorded.** Stopping a repeating activity cancels all its future dates; only the most recent completion can be undone.
+* **Starter activity lists are only for tomato, cabbage and maize** (and a short general list for every other crop).
+* **Overdue and "today" use the farm time zone (Africa/Kampala).**
 * **Backup size limit.** One backup file is at most 250 MB, because the phone encrypts the file in memory. It has not been tested on a real phone near that limit.
 * **Photographs.** Maximum 8 per record, 40 MB per original picture, shrunk to 1280 px. Formats Chrome cannot decode (HEIC) are refused with a message.
 * **No diagnosis, no recommendations.** Inspections, fertiliser and protection records hold only what you type; always follow the product label.
 * **Chrome does not tell the app whether a download finished**, so "Last backup" means "a backup file was created". Check Downloads.
 * **No live sync between phones.** Move records with backups.
-* **Costs are records only.** Costs you type on activities, irrigation, fertiliser or seed records are stored on those records and are never added up as expenses.
-* **Backup reminders are no longer on Home.** By your design, Home carries no backup or storage information. The only reminder now is a small amber **Back up now** tag on *Backup & Restore* inside the menu when a backup is due. You may want a gentler reminder later.
-* **Finance, Harvests and Sales are placeholders.** They show honest "not available yet" screens. The only harvest information is the *expected harvest dates* you type on a production cycle; they are plans, not harvest records. The period choice (week / month / quarter / year / all time) appears on Home only when one of these modules exists.
-* **Reports are on screen only.** There is no printing, PDF or sharing yet. Finance, harvest and sales reports say "not available yet".
-* **Farms cannot be archived** (so every farm counts as active). Fields, crops, varieties, cycles and records can be archived.
-* **Saved schedule templates do not exist yet.** *Activity Templates* shows the per-crop activity lists and your own activity types; a repeating pattern is chosen each time you add an activity.
-* **"Crops cultivated" counts only crops already in preparation, nursery or the ground.** A cycle that is only planned is an active cycle but not yet "cultivated".
-* **Growth stage on Home** appears only when you have recorded a growth observation. The app never works out a stage from dates.
+* **Harvests and Sales are placeholders.** They show honest "not available yet" screens; the only harvest information is the *expected harvest dates* you type on a production cycle.
+* **Farms cannot be archived.** Fields, crops, varieties, cycles, records, items and suppliers can be archived.
+* **Saved schedule templates do not exist yet.**
 * **Incognito tabs and very old browsers are not supported.**
 * **A public repository** is required for free GitHub Pages. It contains only code.
 * The first load needs internet. Updates need internet. Everything else does not.
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| Update banner never appears | Close the app from recent apps, reopen with internet, wait 10 seconds, Settings → Check for a new version. Confirm all the files were committed (section 7A) and the Actions run has a green tick. |
-| Settings says "Only N of 17 app files are stored" | A file is missing on GitHub (usually the new `dashboard-ui.js`). Upload it, wait, then Check for a new version. |
-| Home still looks like before / bottom bar has Records, Backup, Settings | You are still on 1.3.0 or earlier. Update (section 7B). |
-| Home says "The dashboard could not be loaded" | `dashboard-ui.js` is missing or misnamed on GitHub (file names are case-sensitive). Upload it, wait, tap **Reload**. Your records are safe. |
-| Where did Tasks, Records, Backup and Settings go? | Tap the **menu button at the top right**. They are items 1–4 of the More menu. |
-| The Tasks & Activities screen is blank or says "could not start" | A file is missing or misnamed. File names are case-sensitive. |
-| An activity I completed by mistake | Tap **Undo** on the bar at the bottom straight away, or open the activity and tap **Undo completion**. |
+| Update banner never appears | Close the app from recent apps, reopen with internet, wait 10 seconds, Settings → Check for a new version. Confirm all the files were committed (section 8A) and the Actions run has a green tick. |
+| Settings says "Only N of 21 app files are stored" | A file is missing on GitHub (usually one of the four new files `inventory.js`, `inventory-ui.js`, `procurement.js`, `procurement-ui.js`). Upload it, wait, then Check for a new version. |
+| More menu still has nine items | You are still on 1.4.0. Update (section 8B). |
+| "Inventory could not be loaded" or a blank Procurement screen | A new file is missing or misnamed on GitHub (names are case-sensitive). Upload it, wait, tap **Reload**. Your records are safe. |
+| "Not enough stock" when issuing | Only usable (not expired) stock can be issued. Open the item to see batches and expiry dates. Count the shelf, and record the difference as an **adjustment** with a reason if the app is wrong. |
+| "You cannot receive more than was ordered" | The order says how much is still to come. Edit the order if the supplier really sent more, then receive. |
+| Cannot reverse a delivery | Some of its stock has been issued or moved, or payments exist. Follow the message: remove the payment, or record the difference as a stock adjustment. |
+| "This expense belongs to a purchase order" | Purchase expenses follow what was received. Change the order or reverse the delivery instead. |
+| The same purchase appears twice | It should not: every save has a one-time key and one order has one expense. If you see it, tell me what you pressed and send the backup file so I can check. |
+| Stock figures look wrong | Inventory Management → **Check my stock records**. If it reports a difference, **Repair figures from the movements**. |
+| Where did Tasks, Records, Backup and Settings go? | Tap the **menu button at the top right**. They are items in the More menu. |
 | "This file could not be read as a photograph" | The picture may be HEIC (Chrome cannot open it) or over 40 MB. Set the camera to JPEG and take it again. |
-| Cannot delete a farm, field or crop | Records use it. Archive it instead, or delete those records first. |
+| Cannot delete a farm, field, crop or cycle | Records use it. Archive it instead, or delete those records first. |
 | Backup cannot be opened | Check the password (capitals, spaces). If it keeps failing the file is damaged: copy it again from where you stored it. A message saying it was made by a newer version means this phone's app must be updated first. |
 | GitHub shows 404 | Pages not enabled or not finished (Settings → Pages). Wait 3 minutes. |
 
-## 13. For later phases
+## 14. For later phases
 
 * New data type: add a store in a **new** migration function in `db.js` (never edit an old one), raise `SCHEMA_VERSION`, add the store to the lists in `backup.js` (`STORES`, and `RELATIONS` if it points at other records).
+* **Stock and purchases:** all quantity changes go through the ledger in `inventory.js` (`core` functions); a delivery, its stock, its expense and its payment are saved in one transaction in `procurement.js`. Keep that rule: never change a quantity without a movement.
 * New record kind in operations: add one entry to `ENT` in `ops.js`; the form, validation, history and backup checks follow from it.
-* New screens: call `AMA.ui.addRoutes(...)` as `crops-ui.js`, `ops-ui.js`, `daily-ui.js` and `dashboard-ui.js` do, and add the file to `APP_SHELL` in `service-worker.js`.
+* New screens: call `AMA.ui.addRoutes(...)` as the `*-ui.js` files do, and add the file to `APP_SHELL` in `service-worker.js`.
 * Raise the app version in `service-worker.js` (`VERSION`) and `db.js` (`AMA.APP_VERSION`) with every release.
-* **A new module for Finance, Harvests or Sales:** keep its records in its own store (new migration, as above) and call `AMA.dashboard.registerModule('finance' | 'harvests' | 'sales', { homeCard(ctx), view(ctx), reportCard(ctx) })` once, after `dashboard-ui.js` has loaded. Each function receives `ctx = { period, range: { from, to }, today, settings }` and returns a DOM node (or a promise of one). `AMA.dashboard.PERIODS` and `AMA.dashboard.periodRange(key, today)` give the period list and exact dates (weeks run Monday to Sunday). Registering turns on the period selector on Home and replaces that module's "not available yet" card, page and report card. Nothing else needs to change. Keep the wording honest: an amount is a *recorded* amount; the result is a *net operating result*, never "audited profit".
-* Phase 4 has not been started.
+* **Harvests and Sales:** call `AMA.dashboard.registerModule('harvests' | 'sales', { homeCard(ctx), view(ctx), reportCard(ctx) })` once, after `dashboard-ui.js` has loaded, as `procurement-ui.js` does for `'finance'`. When sales exist, Finance can add the income and the *net operating result* (`financeFigures` already returns `income: { available: false }` and `net: null` for this).
+* **Phase 4 is complete. Phase 5 has not been started.**
 
 ---
 
-*AMA FarmTech Offline 1.4.0 · Ama Farms Ltd · Dashboard V2 and navigation redesign*
+*AMA FarmTech Offline 1.5.0 · Ama Farms Ltd · Phase 4: Inventory, Procurement and Expense Management*

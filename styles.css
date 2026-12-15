@@ -594,6 +594,49 @@ input:focus, select:focus, textarea:focus { border-color: var(--green-600); outl
 .rep-table th { font-weight: 650; color: var(--muted); font-size: 0.82rem; }
 .rep-table td.num, .rep-table th.num { text-align: right; white-space: nowrap; }
 
+/* ---------- Phase 4: inventory, procurement, suppliers, expenses, finance ---------- */
+.stat-red { background: var(--danger-bg); border: 2px solid var(--danger); }
+.stat-red .stat-value, .stat-red .stat-label, .stat-red .stat-sub { color: var(--danger); }
+.stat-amber { background: var(--warn-bg); border: 1px solid #e3c36b; }
+.stat-amber .stat-value, .stat-amber .stat-label, .stat-amber .stat-sub { color: var(--warn); }
+a.stat { text-decoration: none; color: inherit; }
+a.stat:active { background: var(--green-50); }
+.big-figure { font-size: 1.9rem; font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; color: var(--green-900); }
+.total-card { gap: 2px; }
+.inv-red-text { color: var(--danger); font-weight: 700; }
+.inv-amber-text { color: var(--warn); font-weight: 700; }
+.inv-row { border-left: 6px solid transparent; }
+.inv-row.inv-red { border-left-color: var(--danger); background: var(--danger-bg); }
+.inv-row.inv-amber { border-left-color: #d68a00; background: var(--warn-bg); }
+.inv-row.inv-ok { border-left-color: var(--green-600); }
+.inv-card-red { border: 2px solid var(--danger); background: var(--danger-bg); }
+.inv-card-red .card-title { color: var(--danger); }
+.inv-card-amber { border: 1px solid #e3c36b; background: var(--warn-bg); }
+.inv-card-amber .card-title { color: var(--warn); }
+.alert-item { display: flex; align-items: center; gap: 10px; padding: 10px 2px; min-height: 52px; color: inherit; text-decoration: none; border-top: 1px solid var(--border); }
+.alert-item:first-child { border-top: 0; }
+.alert-flag { font-size: 0.9rem; overflow-wrap: anywhere; }
+.lot-row { list-style: none; padding: 12px 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.lot-row:first-child { border-top: 0; }
+.lot-row progress { width: 100%; }
+.setup-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.setup-row:first-child { border-top: 0; }
+.add-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.add-row .field { flex: 1; min-width: 180px; }
+.inline-input { min-height: 44px; font-size: 1rem; flex: 1; min-width: 140px; }
+.inv-pick-info { font-weight: 650; color: var(--green-800); }
+.line-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+.dialog-label { display: block; font-weight: 650; margin-top: 8px; }
+.fig-list { padding: 4px 14px; }
+.fig-row { list-style: none; padding: 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+.fig-row:first-child { border-top: 0; }
+.fig-label { font-weight: 650; overflow-wrap: anywhere; min-width: 0; }
+.fig-amt { font-weight: 750; white-space: nowrap; margin-left: 8px; }
+.fig-row progress, .lot-row progress, progress { height: 8px; accent-color: var(--green-700); }
+.section-title { font-size: 0.85rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 8px; }
+.dash-fig-n.dash-red { color: var(--danger); }
+.dash-fig-fin { font-size: clamp(1rem, 4.7vw, 1.35rem); white-space: nowrap; overflow-wrap: normal; }
+
 /* On narrow phones the header keeps the whole app name; the Online/Offline word shrinks to its dot.
    The word stays in the page for screen readers, and an offline phone shows a hollow amber ring. */
 @media (max-width: 389px) {

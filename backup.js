@@ -47,13 +47,15 @@
   // Every store that goes into a backup file. The Phase 2 stores are optional when reading,
   // so a backup made by version 1.0.0 (farms and fields only) can still be restored.
   const PHASE3_STORES = ['workers', 'activityTypes', 'stages', 'tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'photos', 'activityLists'];
-  const STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES, ['settings', 'backups']);
-  const OPTIONAL_STORES = ['crops', 'varieties', 'cycles', 'batches', 'plantings', 'settings', 'backups'].concat(PHASE3_STORES);
+  // Phase 4 (inventory, procurement, expenses). Optional when reading, so a backup made by 1.4.0 or older still restores.
+  const PHASE4_STORES = db.PHASE4_STORES.slice();
+  const STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES, PHASE4_STORES, ['settings', 'backups']);
+  const OPTIONAL_STORES = ['crops', 'varieties', 'cycles', 'batches', 'plantings', 'settings', 'backups'].concat(PHASE3_STORES, PHASE4_STORES);
   // Records that are counted in previews and replaced by a "Replace everything" restore.
-  const DATA_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES);
+  const DATA_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities'].concat(PHASE3_STORES, PHASE4_STORES);
   const LINKED = [['tasks', 'scheduled activity'], ['operations', 'farm activity'], ['irrigations', 'irrigation record'], ['inspections', 'crop inspection'],
     ['fertilisers', 'fertiliser record'], ['protections', 'crop protection record'], ['growth', 'growth observation']];
-  const PHOTO_OWNER_LABEL = { operations: 'farm activity', inspections: 'crop inspection', growth: 'growth observation', irrigations: 'irrigation record', tasks: 'scheduled activity' };
+  const PHOTO_OWNER_LABEL = { operations: 'farm activity', inspections: 'crop inspection', growth: 'growth observation', irrigations: 'irrigation record', tasks: 'scheduled activity', expenses: 'expense' };
 
   // Which record points at which other record (child store, field, parent store, optional).
   // A restore is blocked if it would leave a record pointing at something that does not exist.
@@ -73,6 +75,31 @@
     ['activityLists', 'cropId', 'crops', false, 'activity list', 'crop'],
     ['activityLists', 'cycleId', 'cycles', true, 'activity list', 'crop cycle'],
   ];
+  // Phase 4. These records may or may not belong to a farm, field or crop cycle, so the farm links are optional.
+  [
+    ['invItems', 'supplierId', 'suppliers', true, 'inventory item', 'supplier'],
+    ['invItems', 'defaultLocationId', 'invLocations', true, 'inventory item', 'storage location'],
+    ['invLots', 'itemId', 'invItems', false, 'stock batch', 'inventory item'],
+    ['invLots', 'locationId', 'invLocations', true, 'stock batch', 'storage location'],
+    ['stockMoves', 'itemId', 'invItems', false, 'stock movement', 'inventory item'],
+    ['stockMoves', 'locationId', 'invLocations', true, 'stock movement', 'storage location'],
+    ['stockMoves', 'toLocationId', 'invLocations', true, 'stock movement', 'storage location'],
+    ['stockMoves', 'purchaseOrderId', 'purchaseOrders', true, 'stock movement', 'purchase order'],
+    ['stockMoves', 'receiptId', 'receipts', true, 'stock movement', 'delivery'],
+    ['purchaseOrders', 'supplierId', 'suppliers', false, 'purchase order', 'supplier'],
+    ['poItems', 'purchaseOrderId', 'purchaseOrders', false, 'order line', 'purchase order'],
+    ['poItems', 'itemId', 'invItems', false, 'order line', 'inventory item'],
+    ['receipts', 'purchaseOrderId', 'purchaseOrders', false, 'delivery', 'purchase order'],
+    ['receipts', 'supplierId', 'suppliers', false, 'delivery', 'supplier'],
+    ['expenses', 'supplierId', 'suppliers', true, 'expense', 'supplier'],
+    ['expenses', 'purchaseOrderId', 'purchaseOrders', true, 'expense', 'purchase order'],
+    ['expensePayments', 'expenseId', 'expenses', false, 'payment', 'expense'],
+  ].forEach((x) => RELATIONS.push(x));
+  const P4_LINKED = [['stockMoves', 'stock movement'], ['expenses', 'expense'], ['purchaseOrders', 'purchase order']];
+  P4_LINKED.forEach(([store, label]) => {
+    RELATIONS.push([store, 'farmId', 'farms', true, label, 'farm'], [store, 'fieldId', 'fields', true, label, 'field'],
+      [store, 'cycleId', 'cycles', true, label, 'crop cycle'], [store, 'cropId', 'crops', true, label, 'crop']);
+  });
   LINKED.forEach(([store, label]) => {
     RELATIONS.push([store, 'farmId', 'farms', false, label, 'farm'], [store, 'fieldId', 'fields', true, label, 'field'],
       [store, 'cycleId', 'cycles', store !== 'growth', label, 'crop cycle'], [store, 'cropId', 'crops', true, label, 'crop']);
@@ -486,6 +513,39 @@
         if (c && (c.farmId !== x.farmId || (x.fieldId && c.fieldId !== x.fieldId))) mismatched++;
       });
     });
+    // Phase 4 records: the same farm / field / cycle agreement as above.
+    P4_LINKED.forEach(([store]) => {
+      finalRecords[store].forEach((x) => {
+        const f = x.fieldId ? finalRecords.fields.get(x.fieldId) : null;
+        const c = x.cycleId ? finalRecords.cycles.get(x.cycleId) : null;
+        if (f && x.farmId && f.farmId !== x.farmId) mismatched++;
+        if (c && ((x.farmId && c.farmId !== x.farmId) || (x.fieldId && c.fieldId !== x.fieldId))) mismatched++;
+      });
+    });
+    // A stock issue that says which farm record it was used for needs that record.
+    const LINK_STORE_OF = { fertilisers: 'fertilisers', protections: 'protections', operations: 'operations', irrigations: 'irrigations' };
+    let missingLink = 0;
+    finalRecords.stockMoves.forEach((m) => {
+      if (!m.linkType) return;
+      const st = LINK_STORE_OF[m.linkType];
+      if (!st || !finalRecords[st].has(m.linkId)) missingLink++;
+    });
+    if (missingLink) {
+      orphans += missingLink;
+      problems.push(missingLink + ' stock issue' + (missingLink === 1 ? '' : 's') + ' in the result would point at a farm record that does not exist. The restore was blocked to protect your data.');
+    }
+    // One expense per purchase order. Two phones that both received goods on the same order would otherwise clash.
+    const seenOrders = new Set();
+    let doubled = 0;
+    finalRecords.expenses.forEach((x) => {
+      if (!x.purchaseOrderId) return;
+      if (seenOrders.has(x.purchaseOrderId)) doubled++;
+      seenOrders.add(x.purchaseOrderId);
+    });
+    if (doubled) {
+      orphans += doubled;
+      problems.push(doubled + ' purchase order' + (doubled === 1 ? '' : 's') + ' in the result would have more than one expense. A purchase can only have one expense, so the restore was blocked to protect your data. Use "Replace everything" or restore on a phone that does not hold the same purchases.');
+    }
     // A farm activity that uses one of your own activity types needs that type; a photograph needs its record.
     let missingPhotoOwner = 0;
     let missingType = 0;
@@ -557,7 +617,20 @@
       await r(s.settings.put({ key: 'lastRestoreAt', value: ts, updatedAt: ts }));
       await db.touchChange(s.settings, ts);
     });
-    return plan.summary;
+    // Phase 4: bring stock quantities back in line with the movement history (movements are never changed),
+    // then check the stock and purchase records and tell the person what was found.
+    let checks = null;
+    try {
+      if (AMA.inventory && AMA.procurement) {
+        const repaired = await AMA.inventory.repairFromLedger();
+        const a = await AMA.inventory.audit();
+        const b = await AMA.procurement.audit();
+        checks = { ok: a.ok && b.ok, problems: a.problems.concat(b.problems).slice(0, 20), repaired: repaired.fixed };
+      }
+    } catch (e) {
+      checks = { ok: false, problems: [{ message: 'The records could not be checked after the restore.' }], repaired: 0 };
+    }
+    return Object.assign({}, plan.summary, { checks });
   }
 
   /* ------------------------------------------------------------------ */

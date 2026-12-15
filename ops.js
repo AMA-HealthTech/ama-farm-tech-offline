@@ -1095,6 +1095,14 @@
     return best;
   }
 
+  /** Other modules (Phase 4 expenses) can let their records hold photographs without becoming one of the Phase 3 kinds. */
+  const EXTRA_PHOTO_OWNERS = {};
+  function registerPhotoOwner(type, label, spec) {
+    if (!OPTIONS.photoOwner.some((o) => o[0] === type)) OPTIONS.photoOwner.push([type, label]);
+    EXTRA_PHOTO_OWNERS[type] = spec;
+  }
+  const photoOwnerSpec = (type) => ENT[type] || EXTRA_PHOTO_OWNERS[type];
+
   async function addPhoto(ownerType, ownerId, file, caption) {
     if (!OPTIONS.photoOwner.some((o) => o[0] === ownerType)) throw new AppError('photo', 'Photographs cannot be attached to this kind of record.');
     const shrunk = await compressImage(file);
@@ -1103,13 +1111,14 @@
       id: U.uuid(), ownerType, ownerId, mime: 'image/jpeg', width: shrunk.width, height: shrunk.height,
       sizeBytes: shrunk.blob.size, caption: cleanText(caption).slice(0, 200), blob: shrunk.blob, createdAt: ts, updatedAt: ts,
     };
-    await withTx([STORE.PHOTOS, ENT[ownerType].store, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
-      const owner = await r(s[ENT[ownerType].store].get(ownerId));
+    const spec = photoOwnerSpec(ownerType);
+    await withTx([STORE.PHOTOS, spec.store, STORE.ACTIVITIES, STORE.SETTINGS], 'readwrite', async (s) => {
+      const owner = await r(s[spec.store].get(ownerId));
       if (!owner) throw new AppError('notfound', 'The record for this photograph no longer exists.');
       const count = await r(s.photos.index('ownerId').count(ownerId));
       if (count >= MAX_PHOTOS_PER_RECORD) throw new AppError('photo', 'A record can hold up to ' + MAX_PHOTOS_PER_RECORD + ' photographs.');
       await r(s.photos.add(rec));
-      await r(s.activities.add(db.newActivity('photo.add', 'photo', rec.id, 'Photograph added to ' + ENT[ownerType].noun.toLowerCase() + ': ' + ENT[ownerType].label(owner), ts)));
+      await r(s.activities.add(db.newActivity('photo.add', 'photo', rec.id, 'Photograph added to ' + spec.noun.toLowerCase() + ': ' + spec.label(owner), ts)));
       await db.touchChange(s.settings, ts);
     });
     return rec;
@@ -1490,7 +1499,7 @@
     isRepeating, nextDueDate, repeatText, activityListFor, saveActivityList, resetActivityList, cleanListItems, starterFor, dailySummary, ymdInZone,
     STARTER_LISTS, GENERAL_LIST, LIST_MAX_ITEMS, LIST_NAME_MAX,
     stageNames, addExampleStages,
-    compressImage, addPhoto, listPhotos, photoCounts, setPhotoCaption, deletePhoto,
+    compressImage, addPhoto, registerPhotoOwner, listPhotos, photoCounts, setPhotoCaption, deletePhoto,
     activityTypeList, typeLabel,
     irrigationSummary, protectionDates, inspectionNeedsFollowUp, harvestRestrictions,
     historyItems, filterItems, summarise, maps, placeLine,

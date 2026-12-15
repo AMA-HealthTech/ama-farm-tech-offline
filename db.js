@@ -17,7 +17,7 @@
   AMA.BRAND = 'Ama Farms Ltd';
   // Displayed in the app and written into every backup file.
   // Keep in step with VERSION in service-worker.js whenever you publish a change.
-  AMA.APP_VERSION = '1.4.0';
+  AMA.APP_VERSION = '1.5.0';
 
   /* ------------------------------------------------------------------ */
   /* Errors                                                              */
@@ -446,11 +446,13 @@
 
   const ACTIVITY_TYPE_RE = /^[a-z][a-z_]{1,29}(\.[a-z_]{2,20})?$/;
   const ENTITY_TYPES = ['farm', 'field', 'crop', 'variety', 'cycle', 'batch', 'planting', 'backup', 'system',
-    'task', 'operation', 'irrigation', 'inspection', 'fertiliser', 'protection', 'growth_observation', 'worker', 'activity_type', 'growth_stage', 'photo', 'activity_list'];
+    'task', 'operation', 'irrigation', 'inspection', 'fertiliser', 'protection', 'growth_observation', 'worker', 'activity_type', 'growth_stage', 'photo', 'activity_list',
+    'inventory_item', 'stock_movement', 'supplier', 'purchase_order', 'goods_receipt', 'expense', 'expense_payment', 'inventory_option', 'storage_location'];
   const BACKUP_KINDS = ['export', 'restore', 'safety'];
   // Stores whose records are counted in the backup history and restore previews.
   const COUNTED_STORES = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'activities',
-    'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists'];
+    'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists',
+    'invOptions', 'invLocations', 'invItems', 'invLots', 'stockMoves', 'suppliers', 'purchaseOrders', 'poItems', 'receipts', 'expenses', 'expensePayments'];
 
   // Sanitisers for stores added by other files (crops.js registers the Phase 2 ones).
   const extraSanitizers = {};
@@ -539,7 +541,7 @@
   /* ------------------------------------------------------------------ */
 
   const DB_NAME = 'ama-farmtech-offline';
-  const SCHEMA_VERSION = 4;
+  const SCHEMA_VERSION = 5;
   const STORE = Object.freeze({
     FARMS: 'farms',
     FIELDS: 'fields',
@@ -566,9 +568,26 @@
     PHOTOS: 'photos',
     // Added in database version 4 (Phase 3.1: daily activity lists)
     ACTIVITY_LISTS: 'activityLists',
+    // Added in database version 5 (Phase 4: inventory, procurement and expenses)
+    INV_OPTIONS: 'invOptions',
+    INV_LOCATIONS: 'invLocations',
+    INV_ITEMS: 'invItems',
+    INV_LOTS: 'invLots',
+    STOCK_MOVES: 'stockMoves',
+    SUPPLIERS: 'suppliers',
+    PURCHASE_ORDERS: 'purchaseOrders',
+    PO_ITEMS: 'poItems',
+    RECEIPTS: 'receipts',
+    EXPENSES: 'expenses',
+    EXPENSE_PAYMENTS: 'expensePayments',
   });
-  /** Phase 3 stores whose records point at a farm (and usually a field and a crop cycle). */
-  const LINKED_STORES = Object.freeze(['tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth']);
+  /** The Phase 4 stores, in the order they are created. */
+  const PHASE4_STORES = Object.freeze(['invOptions', 'invLocations', 'invItems', 'invLots', 'stockMoves', 'suppliers', 'purchaseOrders', 'poItems', 'receipts', 'expenses', 'expensePayments']);
+  /**
+   * Stores whose records point at a farm (and usually a field, a crop cycle and a crop).
+   * A farm, field, crop cycle or crop that any of them uses cannot be deleted. Every store listed here needs the four indexes farmId, fieldId, cycleId and cropId.
+   */
+  const LINKED_STORES = Object.freeze(['tasks', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stockMoves', 'purchaseOrders', 'expenses']);
   const ALL_STORES = Object.freeze(Object.values(STORE));
 
   function ensureStore(db, tx, name, options) {
@@ -701,6 +720,93 @@
       ensureIndex(lists, 'cycleId', 'cycleId');
       ensureIndex(lists, 'createdAt', 'createdAt');
       ensureIndex(lists, 'updatedAt', 'updatedAt');
+    },
+    // Version 5 (Phase 4, inventory, procurement and expenses): only ADDS stores. No existing store or record is touched.
+    function toVersion5(db, tx) {
+      const stamps = (st) => {
+        ensureIndex(st, 'createdAt', 'createdAt');
+        ensureIndex(st, 'updatedAt', 'updatedAt');
+      };
+      const linked = (st) => {
+        ['farmId', 'fieldId', 'cycleId', 'cropId'].forEach((k) => ensureIndex(st, k, k));
+      };
+      const opts = ensureStore(db, tx, STORE.INV_OPTIONS, { keyPath: 'id' });
+      ensureIndex(opts, 'kind', 'kind');
+      ensureIndex(opts, 'kind_nameLower', ['kind', 'nameLower']);
+      stamps(opts);
+
+      const locs = ensureStore(db, tx, STORE.INV_LOCATIONS, { keyPath: 'id' });
+      ensureIndex(locs, 'nameLower', 'nameLower');
+      stamps(locs);
+
+      const items = ensureStore(db, tx, STORE.INV_ITEMS, { keyPath: 'id' });
+      ensureIndex(items, 'nameLower', 'nameLower');
+      ensureIndex(items, 'category', 'category');
+      ensureIndex(items, 'supplierId', 'supplierId');
+      ensureIndex(items, 'submissionKey', 'submissionKey');
+      stamps(items);
+
+      const lots = ensureStore(db, tx, STORE.INV_LOTS, { keyPath: 'id' });
+      ensureIndex(lots, 'itemId', 'itemId');
+      ensureIndex(lots, 'lotKey', 'lotKey');
+      ensureIndex(lots, 'locationId', 'locationId');
+      ensureIndex(lots, 'expiryDate', 'expiryDate');
+      stamps(lots);
+
+      const moves = ensureStore(db, tx, STORE.STOCK_MOVES, { keyPath: 'id' });
+      ensureIndex(moves, 'itemId', 'itemId');
+      ensureIndex(moves, 'date', 'date');
+      ensureIndex(moves, 'type', 'type');
+      ensureIndex(moves, 'linkId', 'linkId');
+      ensureIndex(moves, 'purchaseOrderId', 'purchaseOrderId');
+      ensureIndex(moves, 'receiptId', 'receiptId');
+      ensureIndex(moves, 'submissionKey', 'submissionKey');
+      linked(moves);
+      stamps(moves);
+
+      const sup = ensureStore(db, tx, STORE.SUPPLIERS, { keyPath: 'id' });
+      ensureIndex(sup, 'nameLower', 'nameLower');
+      ensureIndex(sup, 'submissionKey', 'submissionKey');
+      stamps(sup);
+
+      const pos = ensureStore(db, tx, STORE.PURCHASE_ORDERS, { keyPath: 'id' });
+      ensureIndex(pos, 'supplierId', 'supplierId');
+      ensureIndex(pos, 'status', 'status');
+      ensureIndex(pos, 'orderDate', 'orderDate');
+      ensureIndex(pos, 'poNumberLower', 'poNumberLower');
+      ensureIndex(pos, 'submissionKey', 'submissionKey');
+      linked(pos);
+      stamps(pos);
+
+      const lines = ensureStore(db, tx, STORE.PO_ITEMS, { keyPath: 'id' });
+      ensureIndex(lines, 'purchaseOrderId', 'purchaseOrderId');
+      ensureIndex(lines, 'itemId', 'itemId');
+      stamps(lines);
+
+      const rec = ensureStore(db, tx, STORE.RECEIPTS, { keyPath: 'id' });
+      ensureIndex(rec, 'purchaseOrderId', 'purchaseOrderId');
+      ensureIndex(rec, 'supplierId', 'supplierId');
+      ensureIndex(rec, 'deliveryDate', 'deliveryDate');
+      ensureIndex(rec, 'submissionKey', 'submissionKey');
+      stamps(rec);
+
+      const exp = ensureStore(db, tx, STORE.EXPENSES, { keyPath: 'id' });
+      ensureIndex(exp, 'incurredDate', 'incurredDate');
+      ensureIndex(exp, 'category', 'category');
+      ensureIndex(exp, 'supplierId', 'supplierId');
+      ensureIndex(exp, 'paymentStatus', 'paymentStatus');
+      ensureIndex(exp, 'submissionKey', 'submissionKey');
+      // One expense per purchase order, enforced by the database itself. Manual expenses have no purchaseOrderId at all, so they are not indexed.
+      ensureIndex(exp, 'purchaseOrderId', 'purchaseOrderId', { unique: true });
+      linked(exp);
+      stamps(exp);
+
+      const pay = ensureStore(db, tx, STORE.EXPENSE_PAYMENTS, { keyPath: 'id' });
+      ensureIndex(pay, 'expenseId', 'expenseId');
+      ensureIndex(pay, 'supplierId', 'supplierId');
+      ensureIndex(pay, 'paidDate', 'paidDate');
+      ensureIndex(pay, 'submissionKey', 'submissionKey');
+      stamps(pay);
     },
   ];
 
@@ -1073,6 +1179,17 @@
       stages: await r(s.stages.count()),
       photos: await r(s.photos.count()),
       activityLists: await r(s.activityLists.count()),
+      invOptions: await r(s.invOptions.count()),
+      invLocations: await r(s.invLocations.count()),
+      invItems: await r(s.invItems.count()),
+      invLots: await r(s.invLots.count()),
+      stockMoves: await r(s.stockMoves.count()),
+      suppliers: await r(s.suppliers.count()),
+      purchaseOrders: await r(s.purchaseOrders.count()),
+      poItems: await r(s.poItems.count()),
+      receipts: await r(s.receipts.count()),
+      expenses: await r(s.expenses.count()),
+      expensePayments: await r(s.expensePayments.count()),
     }));
   }
   /** One consistent read of every store (used by backup and restore). */
@@ -1133,6 +1250,7 @@
         r(s.crops.clear()), r(s.varieties.clear()), r(s.cycles.clear()), r(s.batches.clear()), r(s.plantings.clear()),
         r(s.tasks.clear()), r(s.workers.clear()), r(s.activityTypes.clear()), r(s.operations.clear()), r(s.irrigations.clear()),
         r(s.inspections.clear()), r(s.fertilisers.clear()), r(s.protections.clear()), r(s.growth.clear()), r(s.stages.clear()), r(s.photos.clear()), r(s.activityLists.clear()),
+        ...PHASE4_STORES.map((n) => r(s[n].clear())),
       ]);
       const keys = await r(s.settings.getAllKeys());
       await Promise.all(keys.filter((k) => k !== 'schemaVersion' && k !== 'dbCreatedAt').map((k) => r(s.settings.delete(k))));
@@ -1219,6 +1337,7 @@
     countCycles,
     countBlockers,
     LINKED_STORES,
+    PHASE4_STORES,
     readAll,
     getSettings,
     saveSettings,

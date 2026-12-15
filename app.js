@@ -541,7 +541,8 @@
 
   function backupStatus(s, counts) {
     const records = counts.farms + counts.fields + (counts.crops || 0) + (counts.varieties || 0) + (counts.cycles || 0) + (counts.batches || 0) + (counts.plantings || 0) +
-      ['tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists'].reduce((n, k) => n + (counts[k] || 0), 0);
+      ['tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists',
+        'invOptions', 'invLocations', 'invItems', 'invLots', 'stockMoves', 'suppliers', 'purchaseOrders', 'poItems', 'receipts', 'expenses', 'expensePayments'].reduce((n, k) => n + (counts[k] || 0), 0);
     const last = s.lastBackupAt;
     const days = s.backupReminderDays || 7;
     if (!records) return { level: 'none', title: 'Nothing to back up yet.', text: 'Once you add a farm, back it up regularly.' };
@@ -1167,6 +1168,8 @@
     tasks: 'Scheduled activities', workers: 'Workers', activityTypes: 'Own activity types', operations: 'Farm activities', irrigations: 'Irrigation records',
     inspections: 'Crop inspections', fertilisers: 'Fertiliser records', protections: 'Crop protection records', growth: 'Growth observations',
     stages: 'Growth stages', photos: 'Photographs', activityLists: 'Activity lists',
+    invOptions: 'Custom lists', invLocations: 'Storage locations', invItems: 'Inventory items', invLots: 'Stock batches', stockMoves: 'Stock movements', suppliers: 'Suppliers',
+    purchaseOrders: 'Purchase orders', poItems: 'Order lines', receipts: 'Deliveries', expenses: 'Expenses', expensePayments: 'Payments',
   };
   // Singular / plural names used in sentences about deleted or added records.
   const STORE_NOUN = {
@@ -1177,6 +1180,9 @@
     irrigations: ['irrigation record', 'irrigation records'], inspections: ['crop inspection', 'crop inspections'], fertilisers: ['fertiliser record', 'fertiliser records'],
     protections: ['crop protection record', 'crop protection records'], growth: ['growth observation', 'growth observations'], stages: ['growth stage', 'growth stages'],
     photos: ['photograph', 'photographs'], activityLists: ['activity list', 'activity lists'],
+    invOptions: ['custom list entry', 'custom list entries'], invLocations: ['storage location', 'storage locations'], invItems: ['inventory item', 'inventory items'],
+    invLots: ['stock batch', 'stock batches'], stockMoves: ['stock movement', 'stock movements'], suppliers: ['supplier', 'suppliers'], purchaseOrders: ['purchase order', 'purchase orders'],
+    poItems: ['order line', 'order lines'], receipts: ['delivery', 'deliveries'], expenses: ['expense', 'expenses'], expensePayments: ['payment', 'payments'],
   };
   const countNoun = (store, n) => n + ' ' + STORE_NOUN[store][n === 1 ? 0 : 1];
   function joinList(items) {
@@ -1188,7 +1194,7 @@
     const card = h('section', { class: 'card' });
     let S = null;
     const reset = () => {
-      S = { step: 'choose', file: null, password: '', parsed: null, current: null, mode: 'merge', policy: 'keep_existing', skipInvalid: false, safetyDone: false, safetySkip: false, error: '', busy: false, pwMode: 'same', safetyPw: '' };
+      S = { step: 'choose', file: null, password: '', parsed: null, current: null, mode: 'merge', policy: 'keep_existing', skipInvalid: false, safetyDone: false, error: '', busy: false, pwMode: 'same', safetyPw: '' };
     };
     reset();
 
@@ -1316,7 +1322,7 @@
         h('fieldset', { class: 'choices' },
           h('legend', { text: 'How should the backup be restored?' }),
           h('label', { class: 'choice' }, mergeRadio, h('span', null, h('strong', { text: 'Merge (recommended). ' }), 'Add the records that are missing. Nothing on this phone is deleted.')),
-          h('label', { class: 'choice' }, replaceRadio, h('span', null, h('strong', { text: 'Replace everything. ' }), 'Delete all farms, fields, crop records, farm operations records, photographs and activity on this phone and use only the backup.'))));
+          h('label', { class: 'choice' }, replaceRadio, h('span', null, h('strong', { text: 'Replace everything. ' }), 'Delete all farms, fields, crop records, farm operations records, inventory, purchases, expenses, photographs and activity on this phone and use only the backup.'))));
 
       if (S.mode === 'merge' && dupCount) {
         const sel = h('select', { id: 'rs-policy', 'aria-label': 'For records that differ' },
@@ -1335,9 +1341,22 @@
       if (plan.problems.length) {
         plan.problems.forEach((m) => children.push(notice('danger', 'Restore blocked.', m)));
       }
+      // A backup made before inventory, purchasing and expenses existed knows nothing about them. Say so clearly.
+      {
+        const P4 = ['invItems', 'stockMoves', 'suppliers', 'purchaseOrders', 'receipts', 'expenses', 'expensePayments'];
+        const onPhone = P4.reduce((n, k) => n + ((S.current[k] || []).length), 0);
+        if (p.meta.dbSchemaVersion < 5 && onPhone > 0) {
+          children.push(S.mode === 'replace'
+            ? notice('danger', 'This backup is older than your inventory, purchases and expenses.',
+              'It was made before those existed (app version ' + (p.meta.appVersion || 'unknown') + '), so it holds none of them. "Replace everything" would DELETE the ' + onPhone + ' inventory, purchase and expense records on this phone. Choose Merge to keep them. A safety backup is made before any replacement.')
+            : notice('info', 'This backup is older than your inventory, purchases and expenses.',
+              'It holds none of them. With Merge, everything on this phone stays exactly as it is.'));
+        }
+      }
 
       // Outcome
-      const keptParts = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists']
+      const keptParts = ['farms', 'fields', 'crops', 'varieties', 'cycles', 'batches', 'plantings', 'tasks', 'workers', 'activityTypes', 'operations', 'irrigations', 'inspections', 'fertilisers', 'protections', 'growth', 'stages', 'photos', 'activityLists',
+        'invItems', 'stockMoves', 'suppliers', 'purchaseOrders', 'receipts', 'expenses', 'expensePayments']
         .filter((k) => k === 'farms' || k === 'fields' || p.records[k].length)
         .map((k) => countNoun(k, p.records[k].length));
       const removedParts = DS.filter((k) => plan.detail[k].removed > 0).map((k) => countNoun(k, plan.detail[k].removed));
@@ -1365,12 +1384,6 @@
           S.pwMode = same.checked ? 'same' : 'new';
           draw();
         });
-        const skipId = uid('skipsafe');
-        const skipSafe = h('input', { type: 'checkbox', id: skipId, checked: S.safetySkip });
-        skipSafe.addEventListener('change', () => {
-          S.safetySkip = skipSafe.checked;
-          draw();
-        });
         const sbtn = button(S.safetyDone ? 'Safety backup saved ✓' : 'Step 1: Save a safety backup of this phone', S.safetyDone ? 'btn btn-secondary btn-block' : 'btn btn-primary btn-block', async () => {
           const pwUse = S.pwMode === 'same' ? S.password : S.safetyPw;
           if (!pwUse || pwUse.length < B.MIN_PASSWORD) {
@@ -1395,9 +1408,9 @@
           h('h3', { class: 'box-title', text: 'Protect what is on this phone first' }),
           h('p', { class: 'small', text: 'This restore would change or delete records that are on this phone. Save a safety backup first so you can undo it.' }),
           h('label', { class: 'check', for: sameId }, same, h('span', { text: 'Protect it with the same password as the backup I am restoring' })),
-          safetyPw, sbtn,
-          S.safetyDone ? null : h('label', { class: 'check', for: skipId }, skipSafe, h('span', { text: 'Continue without a safety backup (not recommended)' }))));
-        applyEnabled = applyEnabled && (S.safetyDone || S.safetySkip);
+          safetyPw, sbtn));
+        // A safety backup is always required before anything on the phone is replaced or overwritten.
+        applyEnabled = applyEnabled && S.safetyDone;
       }
 
       // Confirmation for replace
@@ -1452,6 +1465,9 @@
         notice('ok', 'Restore complete.', S.modeDone === 'replace'
           ? s.added + ' added, ' + s.updated + ' updated, ' + s.removed + ' removed.'
           : s.added + ' added, ' + s.updated + ' updated, ' + s.kept + ' kept as they were.'),
+        s.checks ? (s.checks.ok
+          ? notice('ok', 'Stock and purchase records checked.', 'After the restore, the stock quantities, purchases, expenses and payments agree with each other.' + (s.checks.repaired ? ' ' + s.checks.repaired + ' stock figure' + (s.checks.repaired === 1 ? ' was' : 's were') + ' brought back in line with the movement history.' : ''))
+          : notice('warn', 'Some stock or purchase records do not agree.', s.checks.problems.slice(0, 5).map((x) => x.message).join(' ') + ' Your records were restored as they were in the backup; nothing was deleted.')) : null,
         h('div', { class: 'actions' }, link('#/farm', 'Go to My Farm', 'btn btn-primary', 'farm'), button('Restore another file', 'btn btn-secondary', () => {
           reset();
           draw();
